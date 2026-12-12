@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NukeSim &mdash; Nuclear War Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* palette, Orbitron wordmark, scanlines and war vignette all taken from nukesim's own CSS */
+  :root {
+    --bg: #01040c;
+    --panel-bg: rgba(2, 7, 19, 0.93);
+    --border: rgba(0, 229, 255, 0.17);
+    --accent: #00e5ff;
+    --accent2: #ff5a3d;
+    --text: #c9e6f2;
+    --text-dim: #6f8fa3;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Rajdhani', sans-serif;
+    --disp: 'Orbitron', 'Rajdhani', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  html { background: var(--bg); }
+  body {
+    background: radial-gradient(ellipse at 50% 50%, rgba(0,229,255,0.05) 0%, var(--bg) 66%);
+    color: var(--text); font-family: var(--sans); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* -- Backdrop: the scope, then scanlines and a vignette that reddens while the war runs -- */
+  #scope { position: fixed; inset: 0; z-index: 0; }
+  #scan {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .7;
+    background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(0,229,255,0.016) 3px 4px);
+  }
+  .vig { position: fixed; inset: 0; z-index: 1; pointer-events: none; transition: opacity 2.4s ease; }
+  #vig { background: radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(0,3,10,0.55) 100%); }
+  #vig-war { opacity: 0; background: radial-gradient(ellipse at 50% 50%, transparent 50%, rgba(46,5,0,0.5) 100%); }
+  body.war #vig-war { opacity: 1; }
+
+  /* -- Card -- */
+  .card {
+    position: relative; z-index: 2; width: min(640px, 90vw);
+    background: var(--panel-bg); border: 1px solid var(--border); border-top: 2px solid var(--accent);
+    box-shadow: 0 0 90px rgba(0,229,255,0.10); backdrop-filter: blur(4px);
+    padding: clamp(26px, 4.6vw, 48px) clamp(24px, 5vw, 56px) clamp(26px, 4vw, 44px);
+    text-align: center; animation: rise .6s cubic-bezier(.2,.7,.3,1) both;
+  }
+  .card::before { content: ''; position: absolute; top: -2px; left: 44px; width: 64px; height: 2px; background: var(--accent2); }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+
+  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .34em; color: var(--accent); text-transform: uppercase; margin-bottom: 18px; }
+  .tag b { color: var(--accent2); font-weight: 400; white-space: nowrap; }
+
+  /* side vs enemies: re-rolled for every war the scope plays out, in each nation's sim color */
+  .sides { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; min-height: 26px; font-family: var(--mono); }
+  .sd-lbl { font-size: 10px; letter-spacing: .22em; color: var(--text-dim); }
+  .chips { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .chip {
+    font-size: 11px; letter-spacing: .1em; padding: 4px 9px; white-space: nowrap;
+    border: 1px solid rgba(0,229,255,0.4); color: var(--accent); background: rgba(0,229,255,0.05);
+    animation: pop .3s ease-out both;
+  }
+  .chip.own { box-shadow: 0 0 14px -3px; }
+  .chips .chip:nth-child(2) { animation-delay: .08s; }
+  .chips .chip:nth-child(3) { animation-delay: .16s; }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .now { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 18px; min-height: 1.5em; }
+  .now b { color: #fff; font-weight: 400; }
+  .now.end b { color: var(--accent2); }
+
+  h1 {
+    font-family: var(--sans); font-weight: 700; line-height: 1.06; letter-spacing: .01em;
+    font-size: clamp(22px, 4.3vw, 35px); color: #eef9ff; margin-bottom: 18px;
+    text-shadow: 0 0 30px rgba(0,229,255,0.22);
+  }
+  /* the site's wordmark; the left padding balances the trailing letter-spacing so it centers */
+  h1 .brand {
+    display: block; font-family: var(--disp); font-weight: 900; text-transform: uppercase;
+    font-size: clamp(30px, 7.4vw, 58px); letter-spacing: .24em; padding-left: .24em; line-height: 1.08;
+    color: var(--accent2); text-shadow: 0 0 26px rgba(255,90,61,0.5); margin-bottom: .1em;
+  }
+  h1 .hl { display: block; }
+  .lead { font-size: clamp(15px, 2.4vw, 18px); font-weight: 300; line-height: 1.6; color: var(--text); max-width: 31em; margin: 0 auto 30px; text-wrap: pretty; }
+  .lead b { color: #fff; font-weight: 600; }
+
+  .cta {
+    display: inline-flex; align-items: baseline; gap: 12px; text-decoration: none;
+    border: 1px solid var(--accent); background: rgba(0,229,255,0.05);
+    padding: 16px 26px; position: relative; overflow: hidden;
+    transition: background .25s, box-shadow .25s, transform .15s;
+  }
+  .cta::before { content: ''; position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .3s ease; z-index: 0; }
+  .cta:hover { box-shadow: 0 0 30px rgba(0,229,255,0.42); }
+  .cta:hover::before { transform: scaleX(1); }
+  .cta:active { transform: translateY(1px); }
+  .cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .cta > * { position: relative; z-index: 1; transition: color .25s; }
+  .cta-label { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
+  .cta-url { font-family: var(--mono); font-size: clamp(13px, 2.55vw, 20px); letter-spacing: 0; color: #eef9ff; font-weight: 700; }
+  .cta-arrow { font-size: clamp(17px, 3vw, 22px); color: var(--accent); transition: transform .25s, color .25s; }
+  .cta:hover .cta-label { color: #064650; }
+  .cta:hover .cta-url   { color: #01141a; }
+  .cta:hover .cta-arrow { color: #01141a; transform: translateX(5px); }
+
+  .foot { margin-top: 26px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; line-height: 1.7; color: var(--text-dim); text-wrap: balance; }
+  .foot span { color: var(--accent); }
+
+  @media (max-width: 560px) {
+    .cta { flex-direction: column; align-items: center; gap: 4px; padding: 14px 16px; }
+    .tag { letter-spacing: .22em; }
+    .sides { gap: 6px; }
+    .chip { font-size: 10px; padding: 3px 7px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chip { animation: none; }
+    .vig { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scope" aria-hidden="true"></canvas>
+<div id="scan"></div>
+<div class="vig" id="vig"></div>
+<div class="vig" id="vig-war"></div>
+
+<main class="card" id="card">
+  <div class="tag">// NUCLEAR WAR SIMULATOR &nbsp;&middot;&nbsp; <b>Live site</b></div>
+  <div class="sides" aria-hidden="true">
+    <span class="sd-lbl">SIDE</span>
+    <span class="chip own" id="own">USA</span>
+    <span class="sd-lbl">VS</span>
+    <span class="chips" id="foes"></span>
+  </div>
+  <div class="now" id="now" aria-hidden="true">Seed &middot; <b>forces dispersing</b></div>
+  <h1><span class="brand">NukeSim</span> <span class="hl">nobody wins.</span></h1>
+  <p class="lead">An educational simulation of nuclear war on a 3D globe. Pick one of the nine nuclear-armed states and <b>who it's at war with</b>, press Start, and a seeded random war plays out: mobile launchers, subs and bombers dispersed to random positions, missiles and MIRVs in flight, then blast, fallout and <b>the human cost</b>.</p>
+  <a class="cta" href="https://nukesim.squimballstudios.com" target="_blank" rel="noopener noreferrer">
+    <span class="cta-label">Open it at</span>
+    <span class="cta-url">nukesim.squimballstudios.com</span>
+    <span class="cta-arrow">&rarr;</span>
+  </a>
+  <div class="foot">Nine nuclear-armed states &middot; no two wars alike<br>Opens in a new tab &nearr; &middot; a <span>Squimball Studios</span> project</div>
+</main>
+
+<script>
+'use strict';
+/* NukeSim's early-warning scope: the radar from soon_016, now in NukeSim's colors, playing out
+   one seeded war per round the way the site does. A side and its usual enemies are picked (the
+   chips in the card), each side's forces are dispersed to random spots in its half of the scope
+   and outside the card (silos stay put; road-mobile launchers and subs roam, bombers fly an
+   airborne-alert orbit), the side fires first, and the rest is launch on warning, use-or-lose
+   and retaliation until every launcher that can still fire has fired. Tracks bend round the
+   card so the war stays in the open, ICBM and SLBM buses split into warheads, some meet
+   interceptors, and every detonation leaves a scar and a fallout plume. The enemy is shown the
+   way the sim's intel picture shows it: subs and mobile launchers only as dashed uncertainty
+   circles, everything brightest just after the beam passes. The card's readout is computed
+   from the same war, never read back off the canvas. */
+(function () {
+  const cvs = document.getElementById('scope');
+  const ctx = cvs.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const MONO = "'Share Tech Mono', monospace";
+  const TAU = Math.PI * 2, PERIOD = 4.4;              // seconds per sweep
+  const SIM = 360;                                    // sim seconds per real second, for the T+ clock
+  const DOT = ' ' + String.fromCharCode(183) + ' ';   // middle dot, built at runtime so the file stays ASCII
+  const CALM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const card = document.getElementById('card');
+  const nowEl = document.getElementById('now');
+  const ownEl = document.getElementById('own'), foesEl = document.getElementById('foes');
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (a) => a[(Math.random() * a.length) | 0];
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const norm = (a) => ((a % TAU) + TAU) % TAU;
+  const crossed = (a, a0, a1) => norm(a - a0) <= norm(a1 - a0);
+  const two = (n) => (n < 10 ? '0' : '') + n;
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  const col = (rgb, a) => 'rgba(' + rgb + ',' + clamp(a, 0, 1).toFixed(3) + ')';
+
+  /* ---------- the nations that can be a side ----------
+     Short names, colors and usual enemies as in nukesim's src/data/nations.ts (Israel has no
+     default enemies there, so it sits this one out). riv: other rivals that sometimes join the
+     list. kit: what its launchers are drawn from. bmd: chance an incoming warhead meets an
+     interceptor. */
+  const NAT = {
+    USA:  { c: '#4fb3ff', def: ['RUS'],              riv: ['CHN', 'DPRK'], kit: ['icbm', 'icbm', 'icbm', 'ssbn', 'ssbn', 'bmr'], bmd: 0.3 },
+    RUS:  { c: '#ff5a3d', def: ['USA', 'UK', 'FRA'], riv: [],              kit: ['icbm', 'icbm', 'tel', 'tel', 'ssbn', 'bmr'],  bmd: 0.25 },
+    CHN:  { c: '#ffd166', def: ['USA'],              riv: ['IND'],         kit: ['icbm', 'icbm', 'tel', 'tel', 'ssbn', 'bmr'],  bmd: 0 },
+    UK:   { c: '#7fd0ff', def: ['RUS'],              riv: [],              kit: ['ssbn'],                                       bmd: 0 },
+    FRA:  { c: '#a7b8ff', def: ['RUS'],              riv: [],              kit: ['ssbn', 'ssbn', 'ssbn', 'bmr'],                bmd: 0 },
+    IND:  { c: '#ff9f43', def: ['PAK', 'CHN'],       riv: [],              kit: ['tel', 'tel', 'tel', 'ssbn', 'bmr'],           bmd: 0.15 },
+    PAK:  { c: '#5bd68a', def: ['IND'],              riv: [],              kit: ['tel', 'tel', 'tel', 'bmr'],                   bmd: 0 },
+    DPRK: { c: '#ff6fa5', def: ['USA'],              riv: [],              kit: ['tel'],                                        bmd: 0 },
+  };
+  for (const k in NAT) NAT[k].rgb = [1, 3, 5].map((i) => parseInt(NAT[k].c.slice(i, i + 2), 16)).join(',');
+
+  const KIND = { icbm: 'ICBM', tel: 'TEL', ssbn: 'SSBN', bmr: 'BMR' };            // under each asset
+  const SHOT = { icbm: 'ICBM', tel: 'ROAD-MOBILE', ssbn: 'SLBM', bmr: 'BOMBER' };   // in a track's tag
+  const DUR  = { icbm: 5.6, tel: 5.0, ssbn: 4.3, bmr: 11 };                         // real seconds of flight
+  const MIRV = { icbm: 3, tel: 1, ssbn: 2, bmr: 1 };
+  const AMMO = { icbm: 1, tel: 1, ssbn: 2, bmr: 1, city: 0 };
+  const SPLIT = 0.78;                                 // time fraction at which a bus releases its warheads
+  const KS_HIGH = [0.16, 0.24, 0.34, 0.46, 0.6, 0.76, 0.95];   // missile arcs: bulge / chord length to try
+  const KS_LOW  = [0.04, 0.1, 0.18, 0.28, 0.4, 0.55, 0.72];    // bombers fly flatter
+  const WHITE = '232,251,255', AMBER = '255,209,102', ALERT = '255,90,61';
+
+  let W = 0, H = 0, cx = 0, cy = 0, R = 0, STEP = 100, K = 1;
+  let clock = 0;                                      // seconds; stops with the tab
+  let items = [], tracks = [], bursts = [], scars = [], rings = [], notes = [], pending = [];
+  let hud = [], S = null, nextId = 1;
+
+  /* ---------- the card, as a box everything stays out of ---------- */
+  const box = { l: 0, r: 0, t: 0, b: 0 };
+  function measure() {
+    // offsetWidth/Height: the layout box, unaffected by the card's entry animation
+    const w = card.offsetWidth, h = card.offsetHeight, P = 16;
+    box.l = W / 2 - w / 2 - P; box.r = W / 2 + w / 2 + P;
+    box.t = H / 2 - h / 2 - P; box.b = H / 2 + h / 2 + P;
+    // when the card leaves almost no open space (phones), stop routing round it: the war plays out
+    // regardless and the readout in the card keeps moving
+    const cover = Math.max(0, Math.min(box.r, W) - Math.max(box.l, 0)) * Math.max(0, Math.min(box.b, H) - Math.max(box.t, 0)) / Math.max(1, W * H);
+    if (cover > 0.75) box.l = box.r = box.t = box.b = -1e5;
+  }
+  const inBox = (x, y, m) => x > box.l - m && x < box.r + m && y > box.t - m && y < box.b + m;
+  // `up`: how far (as a share of the height) a track may leave the top of the scope and come back
+  const onScope = (p, up) => p.x > -0.06 * W && p.x < 1.06 * W && p.y > -up * H && p.y < 1.06 * H;
+  // thru: the track may pass behind the card
+  function clear(pts, m, up, thru) {
+    for (const p of pts) if ((!thru && inBox(p.x, p.y, m)) || !onScope(p, up)) return false;
+    return true;
+  }
+
+  /* ---------- tracks ---------- */
+  function bez(a, c1, c2, b, n) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t;
+      pts.push({ x: A * a.x + B * c1.x + C * c2.x + D * b.x, y: A * a.y + B * c1.y + C * c2.y + D * b.y });
+    }
+    return pts;
+  }
+  function line(a, b, n) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) pts.push({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n });
+    return pts;
+  }
+  // the gentlest arc from a to b that clears the card: bulge either side of the chord, upward
+  // first so it reads as ballistic; if none fits on the scope, let it leave over the top
+  function route(a, b, ks, thru) {
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.max(1, Math.hypot(dx, dy));
+    let nx = -dy / L, ny = dx / L;
+    if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; }
+    for (const up of [0.12, 0.9]) for (const k of ks) for (const s of [1, -1]) {
+      const o = k * L * s;
+      const pts = bez(a, { x: a.x + dx * 0.22 + nx * o, y: a.y + dy * 0.22 + ny * o },
+                         { x: a.x + dx * 0.78 + nx * o, y: a.y + dy * 0.78 + ny * o }, b, 56);
+      if (clear(pts, 10, up, thru)) return pts;
+    }
+    return null;
+  }
+  function track(pts, o) {
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const t = Object.assign({ pts, cum, len: Math.max(1, cum[cum.length - 1]), t0: clock, p: 0, done: false, end: 0, cut: 1, tag: false }, o);
+    tracks.push(t);
+    return t;
+  }
+  // missiles start slow off the pad and come down fast; everything else flies level
+  const EASE = { bal: (p) => p * (0.55 + 0.45 * p), lin: (p) => p };
+  // where a track is at time fraction p: x, y, i (the sample just ahead) and heading a
+  function at(t, p) {
+    const s = EASE[t.ease](clamp(p, 0, 1)) * t.len, c = t.cum;
+    let i = 1;
+    while (i < c.length - 1 && c[i] < s) i++;
+    const f = clamp((s - c[i - 1]) / Math.max(1e-6, c[i] - c[i - 1]), 0, 1), A = t.pts[i - 1], B = t.pts[i];
+    return { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, i, a: Math.atan2(B.y - A.y, B.x - A.x) };
+  }
+
+  /* ---------- forces ---------- */
+  function mkItem(kind, nat, side) {
+    const mob = kind === 'tel' || kind === 'ssbn';
+    return {
+      kind, nat, side, hx: 0, hy: 0, x: 0, y: 0, dir: rnd(0, TAU),
+      or: kind === 'bmr' ? rnd(18, 26) * K : mob ? rnd(10, 22) * K : 0,      // how far it roams from home
+      w: kind === 'bmr' ? rnd(0.45, 0.7) * (Math.random() < 0.5 ? 1 : -1) : rnd(0.12, 0.24),
+      ph: rnd(0, TAU), alive: true, gone: false, ammo: AMMO[kind], aimed: 0, glow: 0, shown: -99,
+      lights: kind !== 'city' ? null : Array.from({ length: 7 + ((Math.random() * 5) | 0) }, () => {
+        const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * 12 * K;
+        return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.8, s: rnd(0.9, 1.7), off: 0 };
+      }),
+    };
+  }
+  function move(it) {
+    if (!it.or || !it.alive || it.gone) return;
+    const t = clock * it.w + it.ph;
+    let ox, oy, vx, vy;
+    if (it.kind === 'bmr') {                          // racetrack orbit on airborne alert
+      ox = Math.cos(t) * it.or; oy = Math.sin(t) * it.or * 0.6;
+      vx = -Math.sin(t) * it.w; vy = Math.cos(t) * 0.6 * it.w;
+    } else {                                          // a slow wander round its dispersal area
+      ox = Math.cos(t) * it.or; oy = Math.sin(t * 0.77 + it.ph) * it.or * 0.8;
+      vx = -Math.sin(t); vy = Math.cos(t * 0.77 + it.ph) * 0.62;
+    }
+    it.x = it.hx + ox; it.y = it.hy + oy;
+    it.dir = Math.atan2(vy, vx);
+  }
+  // a random free spot in rect rc: clear of the card, the corner readouts and everything placed
+  function spot(rc, m) {
+    const gap = 44 * K;
+    for (let i = 0; i < 220; i++) {
+      const x = rnd(rc[0] + 16 + m, rc[2] - 16 - m), y = rnd(rc[1] + 16 + m, rc[3] - 16 - m);
+      if (inBox(x, y, m + 10)) continue;
+      if (hud.some((h) => x > h[0] - m && x < h[2] + m && y > h[1] - m && y < h[3] + m)) continue;
+      if (items.some((o) => Math.hypot(o.hx - x, o.hy - y) < gap + o.or + m * 0.5)) continue;
+      return { x, y };
+    }
+    return null;
+  }
+  function add(kind, nat, side, rc) {
+    const it = mkItem(kind, nat, side), p = spot(rc, it.or + (kind === 'city' ? 18 : 10) * K);
+    if (!p) return;
+    it.hx = it.x = p.x; it.hy = it.y = p.y;
+    move(it);
+    items.push(it);
+  }
+  function populate(nat, side, rc, launchers, cities) {
+    for (let i = 0; i < cities; i++) add('city', nat, side, rc);
+    for (let i = 0; i < launchers; i++) add(pick(NAT[nat].kit), nat, side, rc);
+  }
+
+  /* ---------- one war ---------- */
+  function newWar() {
+    items = []; tracks = []; bursts = []; scars = []; rings = []; notes = []; pending = [];
+    nextId = 1;
+    document.body.classList.remove('war');
+    const own = pick(Object.keys(NAT)), N = NAT[own];
+    let foes = N.def.slice();
+    if (N.riv.length) { const r = Math.random(); if (r < 0.2) foes = [pick(N.riv)]; else if (r < 0.5) foes.push(pick(N.riv)); }
+    S = {
+      phase: 'setup', t: 0, tw: 0, own, foes, alpha: 0, launched: 0, dets: 0, msg: null, quiet: -1, warned: false,
+      seed: Math.floor(Math.random() * 2176782336).toString(36).padStart(6, '0'),
+      wind: rnd(-0.35, 0.35),                         // fallout drifts east-ish
+      events: [],
+    };
+
+    // each side holds half the scope: left/right on a wide screen, top/bottom on a tall one
+    const ownFirst = Math.random() < 0.5, wide = W >= H;
+    const half = (mine) => {
+      const first = mine === ownFirst;
+      return wide ? (first ? [0, 0, W / 2, H] : [W / 2, 0, W, H]) : (first ? [0, 0, W, H / 2] : [0, H / 2, W, H]);
+    };
+    const free = (rc) => (rc[2] - rc[0]) * (rc[3] - rc[1])
+      - Math.max(0, Math.min(rc[2], box.r) - Math.max(rc[0], box.l)) * Math.max(0, Math.min(rc[3], box.b) - Math.max(rc[1], box.t));
+    const mine = half(true), theirs = half(false);
+    const n = clamp(Math.round(free(mine) / (60000 * K * K)), 3, 7);
+    populate(own, 0, mine, n, 2);
+    // the enemies split their half in bands, so each one's forces sit together
+    foes.forEach((f, k) => {
+      const m = foes.length, rc = theirs.slice();
+      if (wide) { rc[1] = (k * H) / m; rc[3] = ((k + 1) * H) / m; }
+      else { rc[0] = (k * W) / m; rc[2] = ((k + 1) * W) / m; }
+      populate(f, 1, rc, Math.max(2, Math.round(n / m)), m === 1 ? 2 : 1);
+    });
+    plan();
+    paintChips();
+  }
+
+  // the launch schedule: the side always fires first; the enemy launches on warning, then
+  // both work through what they have left. Launchers destroyed before their turn never fire.
+  function plan() {
+    const ev = [], E = (t, side, extra) => ev.push(Object.assign({ t, side }, extra));
+    const shots = (side) => items.reduce((s, it) => s + (it.side === side && it.kind !== 'bmr' ? it.ammo : 0), 0);
+    const mineN = shots(0), theirN = shots(1);
+    E(0, 0, { first: true });
+    if (mineN > 1) E(0.55, 0);
+    for (let k = 2; k < mineN; k++) E(rnd(2.4, 10), 0);
+    for (let k = 0; k < theirN; k++) E(k < 3 ? 1.7 + k * 0.5 + rnd(0, 0.25) : rnd(3, 10.5), 1);
+    for (const it of items) if (it.kind === 'bmr') E(it.side === 0 ? rnd(0.3, 2.2) : rnd(2, 4), it.side, { bomber: it });
+    S.events = ev.sort((a, b) => a.t - b.t);
+  }
+
+  function launch(side, bomber) {
+    const pool = bomber ? [bomber] : shuffle(items.filter((it) => it.side === side && it.alive && it.ammo > 0 && it.kind !== 'bmr')).slice(0, 4);
+    // first look for a shot whose track bends round the card; only when there is none (the
+    // gutters on a tall screen are too thin to curve through) let it pass behind the card
+    for (const thru of [false, true]) {
+      for (const L of pool) {
+        if (!L.alive || L.gone || L.ammo <= 0) continue;
+        // least-targeted first, random among equals
+        const targets = shuffle(items.filter((it) => it.side !== side && it.alive && !it.gone)).sort((p, q) => p.aimed - q.aimed);
+        for (const T of targets.slice(0, 6)) {
+          const aim = { x: T.hx, y: T.hy };           // where the intel puts it: mobile forces may have moved on
+          const pts = route({ x: L.x, y: L.y }, aim, L.kind === 'bmr' ? KS_LOW : KS_HIGH, thru);
+          if (!pts) continue;
+          fire(L, T, aim, pts);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function fire(L, T, aim, pts) {
+    const k = L.kind;
+    L.ammo--; T.aimed++;
+    L.shown = clock;                                  // a launch gives a hidden sub or launcher away
+    if (k === 'bmr') L.gone = true;                   // from here on the bomber is the track's head
+    const t = track(pts, {
+      kind: k, nat: L.nat, side: L.side, id: nextId++, dur: DUR[k] * rnd(0.92, 1.08),
+      ease: k === 'bmr' ? 'lin' : 'bal', aim, mirv: MIRV[k], size: k === 'bmr' ? 15 : k === 'icbm' ? 12 : 11, tag: true,
+    });
+    if (k !== 'bmr') { rings.push({ x: L.x, y: L.y, t0: clock, c: AMBER }); note(L.x, L.y - 13 * K, 'LAUNCH', AMBER); }
+    S.launched++;
+    if (L.side === 1 && !S.warned) { S.warned = true; say(L.nat + (S.launched > 1 ? ' launches on warning' : ' fires first'), 1.8); }
+    const bmd = NAT[T.nat].bmd;
+    if (k !== 'bmr' && bmd && Math.random() < bmd) {
+      // midcourse for a bus (before it splits), terminal for a single warhead
+      const pi = t.mirv > 1 ? rnd(0.45, 0.7) : rnd(0.6, 0.86);
+      pending.push({ t, pi, at: t.t0 + t.dur * pi, side: T.side });
+    }
+  }
+
+  // interceptors go up from the defender nearest the meeting point, timed to arrive with the warhead
+  function intercepts() {
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const q = pending[i];
+      if (q.t.done) { pending.splice(i, 1); continue; }
+      if (clock < q.at - 1.1) continue;
+      pending.splice(i, 1);
+      const left = q.at - clock;
+      if (left < 0.3) continue;
+      const P = at(q.t, q.pi);
+      if (inBox(P.x, P.y, 6) || !onScope(P, 0.02)) continue;     // nobody would see it
+      let best = null, from = null, bd = Math.max(W, H) * 0.5;
+      for (const it of items) {
+        if (it.side !== q.side || !it.alive || it.gone) continue;
+        const d = Math.hypot(it.x - P.x, it.y - P.y);
+        if (d >= bd) continue;
+        const pts = line(it, P, 16);
+        if (clear(pts, 4, 0.02)) { best = pts; from = it; bd = d; }
+      }
+      if (!best) continue;
+      track(best, { kind: 'int', nat: null, side: q.side, dur: left, ease: 'lin', victim: q.t, vp: q.pi });
+      rings.push({ x: from.x, y: from.y, t0: clock, c: WHITE });
+    }
+  }
+
+  // a bus fans its warheads out round the aim point; if none of them has a clear path it
+  // carries on as a single warhead
+  function split(t) {
+    const B = at(t, SPLIT), a0 = rnd(0, TAU);
+    let made = 0;
+    for (let k = 0; k < t.mirv; k++) {
+      const a = a0 + (k * TAU) / t.mirv + rnd(-0.35, 0.35), d = rnd(14, 30) * K;
+      const Ti = { x: t.aim.x + Math.cos(a) * d, y: t.aim.y + Math.sin(a) * d };
+      if (inBox(Ti.x, Ti.y, 14) || !onScope(Ti, 0)) continue;
+      const D = Math.hypot(Ti.x - B.x, Ti.y - B.y);
+      const C = { x: B.x + Math.cos(B.a) * D * 0.45, y: B.y + Math.sin(B.a) * D * 0.45 };   // keep the bus's heading, then curve in
+      const pts = bez(B, C, C, Ti, 20);
+      if (!clear(pts, 6, 0.9)) continue;
+      track(pts, { kind: 'rv', nat: t.nat, side: t.side, dur: t.dur * (1 - SPLIT) * rnd(0.95, 1.2), ease: 'lin', aim: Ti, mirv: 1, size: 9 });
+      made++;
+    }
+    if (!made) { t.mirv = 1; return; }
+    t.done = true; t.end = clock; t.cut = SPLIT;
+    note(B.x, B.y - 10 * K, 'MIRV', NAT[t.nat].rgb);
+  }
+
+  function detonate(x, y, size) {
+    const r = size * K;
+    bursts.push({ x, y, r, t0: clock });
+    scars.push({ x, y, r, t0: clock, a: Math.atan2(y - cy, x - cx), glow: 0, wind: S.wind + rnd(-0.2, 0.2) });
+    for (const it of items) {
+      if (!it.alive || it.gone) continue;
+      if (Math.hypot(it.x - x, it.y - y) < r * 1.35 + (it.kind === 'city' ? 8 * K : 0)) {
+        it.alive = false;
+        if (it.lights) for (const L of it.lights) L.off = clock + rnd(0, 1.4);   // the lights go out one by one
+      }
+    }
+    S.dets++;
+  }
+
+  function stepTracks() {
+    for (const t of tracks) {                         // (children added by split() join this loop)
+      if (t.done) continue;
+      t.p = (clock - t.t0) / t.dur;
+      if (t.kind === 'int') {
+        if (t.p < 1) continue;
+        t.done = true; t.end = clock;
+        const v = t.victim;
+        if (!v.done) {
+          v.done = true; v.end = clock; v.cut = t.vp;
+          const P = at(v, v.cut);
+          rings.push({ x: P.x, y: P.y, t0: clock, c: WHITE, big: true });
+          note(P.x, P.y - 12 * K, 'INTERCEPT', WHITE);
+        }
+        continue;
+      }
+      if (t.mirv > 1 && t.p >= SPLIT) { split(t); if (t.done) continue; }
+      if (t.p >= 1) { t.done = true; t.end = clock; t.cut = 1; detonate(t.aim.x, t.aim.y, t.size); }
+    }
+  }
+
+  const say = (s, hold) => { S.msg = { s, until: S.tw + hold }; };
+
+  function stepWar(dt) {
+    S.t += dt;
+    if (S.phase === 'setup') {
+      S.alpha = Math.min(1, S.t / 0.9);
+      if (S.t >= 3.6) { S.phase = 'war'; S.t = 0; document.body.classList.add('war'); }
+    } else if (S.phase === 'war') {
+      S.tw += dt;
+      while (S.events.length && S.events[0].t <= S.tw) {
+        const e = S.events.shift();
+        if (!e.first) launch(e.side, e.bomber);
+        else if (launch(0)) say('first launch: ' + S.own, 1.6);
+        else launch(1);                               // nothing of the side's can reach: the enemy opens instead
+      }
+      intercepts();
+      const busy = S.events.length || pending.length || tracks.some((t) => !t.done);
+      if (busy) S.quiet = -1; else if (S.quiet < 0) S.quiet = S.tw;
+      if ((S.quiet >= 0 && S.tw - S.quiet > 1.4) || S.tw > 40) { S.phase = 'over'; S.t = 0; }
+    } else if (S.phase === 'over') {
+      if (S.t > 5.5) { S.phase = 'fade'; S.t = 0; }
+    } else if (S.t < 1.2) {
+      S.alpha = 1 - S.t / 1.2;
+    } else {
+      newWar();
+      return;
+    }
+    stepTracks();
+  }
+
+  /* ---------- the readout in the card ---------- */
+  const tplus = (s) => { const m = Math.floor((s * SIM) / 60); return 'T+' + two(Math.floor(m / 60)) + ':' + two(m % 60); };
+  let said = '';
+  function status(pre, hot, end) {
+    const key = pre + '|' + hot;
+    if (key === said) return;
+    said = key;
+    const b = document.createElement('b');
+    b.textContent = hot;
+    nowEl.replaceChildren(document.createTextNode(pre), b);
+    nowEl.classList.toggle('end', end);
+  }
+  function readout() {
+    if (S.phase === 'setup') return status('Seed ' + S.seed + DOT, S.t < 1.9 ? 'forces dispersing' : S.own + ' orders the first strike', false);
+    const clk = tplus(S.tw);
+    if (S.phase !== 'war') return status(clk + DOT + S.dets + ' detonations' + DOT, 'no winner', true);
+    if (S.msg && S.tw < S.msg.until) return status(clk + DOT, S.msg.s, false);
+    status(clk + DOT + S.launched + ' launched' + DOT, S.dets + (S.dets === 1 ? ' detonation' : ' detonations'), false);
+  }
+  function chip(el, nat) {
+    const c = NAT[nat];
+    el.textContent = nat;
+    el.style.color = c.c; el.style.borderColor = col(c.rgb, 0.5); el.style.background = col(c.rgb, 0.07);
+  }
+  function paintChips() {
+    chip(ownEl, S.own);
+    ownEl.style.animation = 'none'; void ownEl.offsetWidth; ownEl.style.animation = '';   // replay the pop
+    foesEl.replaceChildren(...S.foes.map((f) => { const s = document.createElement('span'); s.className = 'chip'; chip(s, f); return s; }));
+  }
+
+  /* ---------- drawing ---------- */
+  const sprites = {};
+  function sprite(key, stops) {                       // soft radial glows, drawn once and stamped
+    if (sprites[key]) return sprites[key];
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const s of stops) gr.addColorStop(s[0], s[1]);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return (sprites[key] = c);
+  }
+  // reduced motion: no white-hot core on the fireballs
+  const FIRE = sprite('fire', CALM
+    ? [[0, 'rgba(255,209,102,0.65)'], [0.45, 'rgba(255,150,90,0.4)'], [1, 'rgba(255,90,61,0)']]
+    : [[0, 'rgba(255,255,255,1)'], [0.22, 'rgba(255,236,190,0.95)'], [0.45, 'rgba(255,209,102,0.7)'], [0.72, 'rgba(255,90,61,0.35)'], [1, 'rgba(255,90,61,0)']]);
+  const EMBER = sprite('ember', [[0, 'rgba(255,120,70,0.9)'], [0.5, 'rgba(255,90,61,0.35)'], [1, 'rgba(255,90,61,0)']]);
+  const PLUME = sprite('plume', [[0, 'rgba(255,170,120,1)'], [1, 'rgba(255,170,120,0)']]);
+
+  function drawScope() {
+    // graticule: range rings + spokes
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,229,255,0.075)';
+    for (let r = STEP; r < R; r += STEP) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(0,229,255,0.045)';
+    ctx.beginPath();
+    for (let k = 0; k < 12; k++) { const a = (k * TAU) / 12; ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); }
+    ctx.stroke();
+    // bearing ring: the largest circle that fits the viewport
+    const br = Math.min(W, H) / 2 - 18;
+    ctx.strokeStyle = 'rgba(0,229,255,0.2)';
+    ctx.beginPath();
+    for (let d = 0; d < 360; d += 5) {
+      const a = ((d - 90) * Math.PI) / 180, len = d % 30 === 0 ? 10 : 4;
+      ctx.moveTo(cx + Math.cos(a) * br, cy + Math.sin(a) * br);
+      ctx.lineTo(cx + Math.cos(a) * (br - len), cy + Math.sin(a) * (br - len));
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(0,229,255,0.28)'; ctx.font = '10px ' + MONO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let d = 0; d < 360; d += 30) {
+      const a = ((d - 90) * Math.PI) / 180;
+      ctx.fillText(('00' + d).slice(-3), cx + Math.cos(a) * (br - 22), cy + Math.sin(a) * (br - 22));
+    }
+    // the beam and its afterglow
+    const TAIL = 46, SEG = 0.03;
+    for (let i = 0; i < TAIL; i++) {
+      const f = 1 - i / TAIL;
+      ctx.fillStyle = 'rgba(0,229,255,' + (0.13 * f * f).toFixed(4) + ')';
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, R, beam - (i + 1) * SEG, beam - i * SEG + 0.002);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(150,245,255,0.7)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(beam) * R, cy + Math.sin(beam) * R); ctx.stroke();
+  }
+
+  function label(s, x, y, a, rgb) {
+    if (a < 0.02 || inBox(x, y, 0)) return;
+    ctx.globalAlpha = a; ctx.fillStyle = col(rgb, 1);
+    ctx.fillText(s, x, y);
+  }
+
+  function glyph(kind, x, y, dir, rgb, a, full, g) {
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(K, K);
+    if (kind !== 'icbm') ctx.rotate(dir);
+    ctx.globalAlpha = a; ctx.fillStyle = ctx.strokeStyle = col(rgb, 1); ctx.lineWidth = 1.2;
+    if (g > 0.05) { ctx.shadowColor = col(rgb, 1); ctx.shadowBlur = 10 * g; }
+    ctx.beginPath();
+    if (kind === 'icbm') { ctx.moveTo(0, -5); ctx.lineTo(4.6, 3.6); ctx.lineTo(-4.6, 3.6); ctx.closePath(); }
+    else if (kind === 'tel') ctx.rect(-5.5, -2.3, 11, 4.6);
+    else if (kind === 'ssbn') ctx.ellipse(0, 0, 7, 2.3, 0, 0, TAU);
+    else { ctx.moveTo(6.5, 0); ctx.lineTo(-4.5, -5); ctx.lineTo(-1.8, 0); ctx.lineTo(-4.5, 5); ctx.closePath(); }
+    if (full) ctx.fill(); else ctx.stroke();
+    if (kind === 'ssbn' && full) ctx.fillRect(-1.2, -4, 2.4, 2);      // sail
+    ctx.restore();
+  }
+
+  function drawItems(A) {
+    ctx.font = Math.round(9 * K) + 'px ' + MONO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const it of items) {
+      const g = Math.min(1, it.glow), rgb = NAT[it.nat].rgb;
+      if (it.kind === 'city') {                       // city lights; they go dark when it's hit
+        for (const L of it.lights) {
+          const lit = it.alive || clock < L.off;
+          ctx.globalAlpha = A * (lit ? 0.5 + 0.45 * g : 0.25);
+          ctx.fillStyle = lit ? '#ffd9a6' : '#5a2a22';
+          ctx.fillRect(it.hx + L.x - L.s / 2, it.hy + L.y - L.s / 2, L.s, L.s);
+        }
+        continue;
+      }
+      if (it.gone) continue;
+      if (!it.alive) {                                // destroyed
+        const d = 3.5 * K;
+        ctx.globalAlpha = A * 0.5; ctx.strokeStyle = col(ALERT, 1); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(it.x - d, it.y - d); ctx.lineTo(it.x + d, it.y + d); ctx.moveTo(it.x + d, it.y - d); ctx.lineTo(it.x - d, it.y + d); ctx.stroke();
+        continue;
+      }
+      // the enemy's subs and mobile launchers: only an uncertainty circle, until one fires
+      if (it.side === 1 && (it.kind === 'tel' || it.kind === 'ssbn') && clock - it.shown > 3) {
+        const r = it.or + 9 * K;
+        ctx.globalAlpha = A * (0.2 + 0.4 * g); ctx.strokeStyle = col(rgb, 1); ctx.lineWidth = 1;
+        ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(it.hx, it.hy, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+        label(it.kind === 'ssbn' ? 'SSBN?' : 'TEL?', it.hx, it.hy + r + 9 * K, A * (0.24 + 0.36 * g), rgb);
+        if (it.kind === 'tel' && g > 0.04) {          // a launcher on the move gives a faint return; a sub gives none
+          ctx.globalAlpha = A * 0.85 * g; ctx.fillStyle = col(rgb, 1);
+          ctx.beginPath(); ctx.arc(it.x, it.y, 1.8 * K, 0, TAU); ctx.fill();
+        }
+        continue;
+      }
+      glyph(it.kind, it.x, it.y, it.dir, rgb, A * ((it.side === 0 ? 0.55 : 0.34) + 0.45 * g), it.ammo > 0, g);
+      const ly = it.hy + (it.or ? it.or * (it.kind === 'bmr' ? 0.6 : 0.8) : 0) + 13 * K;
+      label(KIND[it.kind], it.hx, ly, A * (0.2 + 0.32 * g), rgb);
+    }
+  }
+
+  function drawScars(A) {
+    for (const s of scars) {
+      const age = clock - s.t0, g = Math.min(1, s.glow);
+      // fallout, drifting downwind
+      const L = s.r * (1.2 + Math.min(age, 12) * 0.32);
+      ctx.save();
+      ctx.translate(s.x, s.y); ctx.rotate(s.wind); ctx.scale(1, 0.4);
+      ctx.globalAlpha = A * 0.09 * Math.min(1, age / 1.5);
+      ctx.drawImage(PLUME, -L * 0.25, -L * 0.75, L * 1.5, L * 1.5);
+      ctx.restore();
+      // scorched ground, its rim lit by the beam, and a core that cools
+      ctx.globalAlpha = A; ctx.fillStyle = 'rgba(255,90,61,0.07)';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = col(ALERT, 0.22 + 0.45 * g); ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = A * (Math.exp(-age / 6) * 0.8 + 0.12 * g);
+      ctx.drawImage(EMBER, s.x - s.r * 0.8, s.y - s.r * 0.8, s.r * 1.6, s.r * 1.6);
+    }
+  }
+
+  function drawTrack(t, A) {
+    const p = t.done ? t.cut : clamp(t.p, 0, 1);
+    const age = t.done ? clock - t.end : 0;
+    if (p <= 0 || (t.kind === 'int' && age > 1.2)) return;
+    const rgb = t.kind === 'int' ? WHITE : NAT[t.nat].rgb, pts = t.pts, head = at(t, p);
+    // the trail so far; once done it settles to a faint line that stays for the rest of the war
+    ctx.globalAlpha = A; ctx.lineWidth = 1.1;
+    ctx.strokeStyle = col(rgb, t.done ? (t.kind === 'int' ? 0.3 * (1 - age / 1.2) : 0.1 + 0.22 * Math.exp(-age / 2.5)) : 0.3);
+    if (t.kind === 'bmr') ctx.setLineDash([2, 4]);
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < head.i; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.lineTo(head.x, head.y); ctx.stroke();
+    ctx.setLineDash([]);
+    if (t.done) return;
+
+    if (t.kind !== 'int') {
+      // predicted track and aim reticle
+      ctx.setLineDash([2, 5]); ctx.strokeStyle = col(rgb, 0.16); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(head.x, head.y);
+      for (let i = head.i; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke(); ctx.setLineDash([]);
+      const rr = (t.kind === 'rv' ? 3.5 : 5.5) * K, ax = t.aim.x, ay = t.aim.y;
+      ctx.strokeStyle = col(rgb, 0.4);
+      ctx.beginPath(); ctx.arc(ax, ay, rr, 0, TAU);
+      ctx.moveTo(ax - rr - 3, ay); ctx.lineTo(ax - rr + 1.5, ay); ctx.moveTo(ax + rr - 1.5, ay); ctx.lineTo(ax + rr + 3, ay);
+      ctx.moveTo(ax, ay - rr - 3); ctx.lineTo(ax, ay - rr + 1.5); ctx.moveTo(ax, ay + rr - 1.5); ctx.lineTo(ax, ay + rr + 3);
+      ctx.stroke();
+    }
+    if (t.kind === 'bmr') {
+      glyph('bmr', head.x, head.y, head.a, rgb, A * 0.95, true, 0.8);
+    } else {
+      // the hot end of the trail, then the head
+      const tail = at(t, Math.max(0, p - 0.12));
+      ctx.strokeStyle = col(rgb, 0.85); ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(tail.x, tail.y);
+      for (let i = tail.i; i < head.i; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.lineTo(head.x, head.y); ctx.stroke();
+      ctx.shadowColor = col(rgb, 1); ctx.shadowBlur = 10; ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(head.x, head.y, (t.kind === 'rv' ? 1.6 : 2.2) * K, 0, TAU); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    if (t.tag) drawTag(t, head, p, rgb, A);
+  }
+
+  function drawTag(t, h, p, rgb, A) {
+    if (h.y < 0 || h.y > H || inBox(h.x, h.y, 30)) return;
+    const mins = Math.max(0, Math.ceil(((1 - p) * t.dur * SIM) / 60));
+    const l1 = 'TRK ' + two(t.id) + ' ' + t.nat, l2 = SHOT[t.kind] + '  IMPACT ' + mins + 'm';
+    ctx.font = Math.round(10 * K) + 'px ' + MONO; ctx.textBaseline = 'middle';
+    const tw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width);
+    // on the outer side, away from the card, unless that runs off the scope
+    let right = h.x >= cx;
+    if (right && h.x + 12 + tw > W - 6) right = false;
+    if (!right && h.x - 12 - tw < 6) right = true;
+    ctx.textAlign = right ? 'left' : 'right';
+    const x = h.x + (right ? 12 : -12), y = clamp(h.y - 7, 12, H - 24);
+    ctx.fillStyle = col(rgb, 1);
+    ctx.globalAlpha = A * 0.72; ctx.fillText(l1, x, y);
+    ctx.globalAlpha = A * 0.46; ctx.fillText(l2, x, y + 13 * K);
+  }
+
+  function drawBursts(A) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i], a = clock - b.t0;
+      if (a > 2.6) { bursts.splice(i, 1); continue; }
+      // fireball: a quick swell, then a slow fade (no strobe)
+      const k = Math.min(1, a / 0.16) * Math.exp(-Math.max(0, a - 0.16) / 0.6);
+      const rr = b.r * (0.7 + 1.1 * (1 - Math.exp(-a * 5)));
+      if (k > 0.01) { ctx.globalAlpha = A * k; ctx.drawImage(FIRE, b.x - rr, b.y - rr, rr * 2, rr * 2); }
+      // shock front
+      const f = 1 - a / 2.6;
+      ctx.globalAlpha = A * 0.55 * f * f; ctx.strokeStyle = '#ffb48a'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (0.9 + a * 2.4), 0, TAU); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawRings(A) {
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i], a = clock - r.t0;
+      if (a > 0.9) { rings.splice(i, 1); continue; }
+      ctx.globalAlpha = A * 0.75 * (1 - a / 0.9); ctx.strokeStyle = col(r.c, 1); ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(r.x, r.y, (4 + a * (r.big ? 26 : 20)) * K, 0, TAU); ctx.stroke();
+    }
+  }
+
+  function note(x, y, s, rgb) { notes.push({ x, y, s, rgb, t0: clock }); }
+  function drawNotes(A) {
+    ctx.font = Math.round(9 * K) + 'px ' + MONO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i], a = clock - n.t0, y = n.y - a * 6;
+      if (a > 2) { notes.splice(i, 1); continue; }
+      if (inBox(n.x, y, 20)) continue;
+      ctx.globalAlpha = A * 0.8 * (1 - a / 2); ctx.fillStyle = col(n.rgb, 1);
+      ctx.fillText(n.s, n.x, y);
+    }
+  }
+
+  // corner readouts, like the sim's HUD
+  function drawHud() {
+    ctx.font = '11px ' + MONO; ctx.textBaseline = 'top'; ctx.fillStyle = '#00e5ff';
+    ctx.textAlign = 'left';
+    ctx.globalAlpha = 0.42; ctx.fillText('EARLY WARNING // SCOPE 016', 16, 14);
+    ctx.globalAlpha = 0.28; ctx.fillText('SEED ' + S.seed.toUpperCase(), 16, 30);
+    ctx.textAlign = 'right';
+    ctx.globalAlpha = 0.42; ctx.fillText(S.phase === 'setup' ? 'T+--:--' : tplus(S.tw), W - 16, 14);
+    ctx.globalAlpha = 0.28; ctx.fillText('AUTO x' + SIM, W - 16, 30);
+  }
+
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0;
+    ctx.clearRect(0, 0, W, H);
+    drawScope();
+    const A = S.alpha;
+    if (A > 0.005) {
+      drawScars(A);
+      drawItems(A);
+      for (const t of tracks) drawTrack(t, A);
+      drawBursts(A);
+      drawRings(A);
+      drawNotes(A);
+    }
+    drawHud();
+    ctx.globalAlpha = 1;
+  }
+
+  // radar returns: whatever the beam crosses lights up, then fades until the next sweep
+  function sweep(prev, dt) {
+    const fade = Math.exp(-dt / 1.6);
+    for (const it of items) { if (crossed(Math.atan2(it.y - cy, it.x - cx), prev, beam)) it.glow = 1; it.glow *= fade; }
+    for (const s of scars) { if (crossed(s.a, prev, beam)) s.glow = 1; s.glow *= fade; }
+  }
+
+  /* ---------- loop ---------- */
+  let beam = -Math.PI / 2, last = performance.now(), raf = 0, again = 0;
+  function frame(now) {
+    // the first rAF timestamp can predate `last`; a negative dt is deliberately floored to 0
+    const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
+    clock += dt;
+    const prev = beam;
+    beam = norm(beam + (TAU / PERIOD) * dt);
+    for (const it of items) move(it);
+    sweep(prev, dt);
+    stepWar(dt);
+    readout();
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function resize() {
+    W = innerWidth; H = innerHeight;
+    cvs.width = Math.floor(W * dpr); cvs.height = Math.floor(H * dpr);
+    cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+    cx = W / 2; cy = H / 2; R = Math.hypot(W, H) / 2 + 4;
+    STEP = Math.max(64, Math.min(W, H) * 0.125);
+    K = clamp(Math.min(W, H) / 800, 0.75, 1.25);
+    hud = [[0, 0, 210, 48], [W - 100, 0, W, 48]];
+    measure();
+  }
+  function restart() { measure(); newWar(); }
+  window.addEventListener('resize', () => { resize(); clearTimeout(again); again = setTimeout(restart, 180); });
+  resize();
+  newWar();
+  // the web fonts change the card's height once they arrive; lay the war out again
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(restart);
+  raf = requestAnimationFrame(frame);
+  window.addEventListener('pagehide', () => cancelAnimationFrame(raf));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelAnimationFrame(raf);
+    else { last = performance.now(); raf = requestAnimationFrame(frame); }
+  });
+})();
+</script>
+</body>
+</html>

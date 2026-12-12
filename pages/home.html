@@ -192,6 +192,7 @@
   .card.secret   { --sc: 255,68,56; border-color: rgba(var(--sc), .22); }
   .card.secret.b { --sc: 61,255,176; }
   .card.secret.c { --sc: 179,136,255; }
+  .card.secret.d { --sc: 255,184,64; }
   .card.secret::before { background: rgb(var(--sc)); }
   .card.secret::after {
     content: '';
@@ -205,6 +206,16 @@
   }
   .card.secret.b::after { animation-delay: -2.3s; }
   .card.secret.c::after { animation-delay: -1.15s; }
+  .card.secret.d::after { animation-delay: -3.45s; }
+  /* an untitled card: the title is a blank to fill in, with a caret waiting at the start */
+  .blank {
+    display: inline-block; position: relative; width: 9.5em; height: 1.05em; vertical-align: -.2em;
+    border-bottom: 1px dashed rgba(var(--sc), .55);
+  }
+  .blank::before {
+    content: ''; position: absolute; left: 1px; top: .1em; width: 2px; height: .9em;
+    background: rgb(var(--sc)); animation: blink .9s step-end infinite;
+  }
   .card.secret:hover {
     border-color: rgba(var(--sc), .5);
     box-shadow: 0 0 32px rgba(var(--sc), .1);
@@ -239,7 +250,7 @@
     animation: glint 3.8s ease-in-out infinite;
   }
   @media (prefers-reduced-motion: reduce) {
-    .card.secret::after, .rd::after, .badge-secret::before { animation: none; }
+    .card.secret::after, .rd::after, .badge-secret::before, .blank::before { animation: none; }
   }
 
   .launch {
@@ -467,13 +478,53 @@
       </div>
     </div>
 
-    <div class="card secret b" style="animation-delay:1.10s" onclick="launch(16)">
+    <div class="card" style="animation-delay:1.10s" onclick="launch(16)">
       <div class="card-id">SIM · 016</div>
-      <div class="card-title">Unidentified</div>
-      <div class="card-desc">Unannounced. No name, no screenshots, no hints — just a contact on the scope, a little closer with every sweep.</div>
+      <div class="card-title">NukeSim</div>
+      <div class="card-desc">Educational nuclear war sim on a 3D globe. Pick a side and its enemies, then watch a random war play out with real arsenals and mobile forces in random places. Nobody wins.</div>
       <div class="card-foot">
-        <span class="badge badge-secret">Inbound</span>
-        <button class="launch">Track →</button>
+        <span class="badge badge-site">Live site ↗</span>
+        <button class="launch">Visit →</button>
+      </div>
+    </div>
+
+    <div class="card" style="animation-delay:1.17s" onclick="launch(17)">
+      <div class="card-id">SIM · 017</div>
+      <div class="card-title">Magnetic Field Lab</div>
+      <div class="card-desc">Drop bar, ring, horseshoe and electromagnets into a 3D scene and watch their field lines re-trace live as you drag them. Probe the field, slice it with compass needles, try a Halbach array.</div>
+      <div class="card-foot">
+        <span class="badge badge-site">Live site ↗</span>
+        <button class="launch">Visit →</button>
+      </div>
+    </div>
+
+    <div class="card" style="animation-delay:1.24s" onclick="launch(18)">
+      <div class="card-id">SIM · 018</div>
+      <div class="card-title">Dabba Dash</div>
+      <div class="card-desc">Delivery driver sim in a dense, fictional Indian city. Weave your scooter through thousands of autos, buses, people and the odd cow, and get the food there in one piece.<br /><br /></div>
+      <div class="card-foot">
+        <span class="badge badge-site">Live site ↗</span>
+        <button class="launch">Visit →</button>
+      </div>
+    </div>
+
+    <div class="card" style="animation-delay:1.31s" onclick="launch(19)">
+      <div class="card-id">SIM · 019</div>
+      <div class="card-title">Shader Maker</div>
+      <div class="card-desc">Grow wild, original animated shaders with no code. Tap the variations you like, fine-tune them in plain English, then export real code for Shadertoy, three.js, Godot or Unity.<br /><br /></div>
+      <div class="card-foot">
+        <span class="badge badge-site">Live site ↗</span>
+        <button class="launch">Visit →</button>
+      </div>
+    </div>
+
+    <div class="card secret d" style="animation-delay:1.38s" onclick="launch(20)">
+      <div class="card-id">SIM · 020</div>
+      <div class="card-title" aria-label="Untitled project"><span class="blank"></span></div>
+      <div class="card-desc"><br /><br /><br /><br /><br /><br /></div>
+      <div class="card-foot">
+        <span class="badge badge-secret">Drafting</span>
+        <button class="launch">Peek →</button>
       </div>
     </div>
 

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Untitled &mdash; Coming Soon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050b16;
+    --panel-bg: rgba(7, 13, 25, 0.94);
+    --border: rgba(255, 184, 64, 0.18);
+    --accent: #ffb840;
+    --accent2: #6cc8ff;
+    --text: #d4dceb;
+    --text-dim: #66748c;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Rajdhani', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  html { background: var(--bg); }
+  body {
+    background: radial-gradient(ellipse at 50% 44%, rgba(108,200,255,0.06) 0%, var(--bg) 66%);
+    color: var(--text); font-family: var(--sans); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* -- Backdrop: the drawing board, then a vignette -- */
+  #board { position: fixed; inset: 0; z-index: 0; }
+  #vignette { position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(3,7,14,0.7) 100%); }
+
+  /* -- Card -- */
+  .card {
+    position: relative; z-index: 2; width: min(640px, 90vw);
+    background: var(--panel-bg); border: 1px solid var(--border); border-top: 2px solid var(--accent);
+    box-shadow: 0 0 90px rgba(108,200,255,0.10); backdrop-filter: blur(4px);
+    padding: clamp(26px, 4.6vw, 48px) clamp(24px, 5vw, 56px) clamp(26px, 4vw, 44px);
+    text-align: center; animation: rise .6s cubic-bezier(.2,.7,.3,1) both;
+    transition: box-shadow .25s, border-color .25s;
+  }
+  .card::before { content: ''; position: absolute; top: -2px; left: 44px; width: 64px; height: 2px; background: var(--accent2); }
+  .card.alarm { border-color: rgba(255,184,64,0.6); box-shadow: 0 0 110px rgba(255,184,64,0.28); }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+
+  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .34em; color: var(--accent2); text-transform: uppercase; margin-bottom: 20px; }
+  .tag b { color: var(--accent); font-weight: 400; }
+
+  /* rubber stamp, thumped on a beat after the card lands */
+  .stamp {
+    position: absolute; top: 20px; right: -16px; z-index: 3; pointer-events: none;
+    font-family: var(--mono); font-size: 13px; letter-spacing: .3em; text-transform: uppercase;
+    color: var(--accent); border: 2px solid var(--accent); outline: 1px solid var(--accent); outline-offset: 2px;
+    padding: 6px 10px 6px 14px; background: rgba(7,13,25,0.7);
+    transform: rotate(8deg); opacity: 0; animation: thump .34s .85s cubic-bezier(.3,1.5,.5,1) forwards;
+  }
+  @keyframes thump { from { opacity: 0; transform: rotate(8deg) scale(2.7); } to { opacity: .9; transform: rotate(8deg) scale(1); } }
+
+  /* the name: typed, second-guessed, deleted, typed again */
+  h1 {
+    font-family: var(--sans); font-weight: 700; line-height: 1.1; letter-spacing: .01em; white-space: nowrap;
+    font-size: clamp(30px, 6.2vw, 56px); color: #eef4ff; margin-bottom: 20px; min-height: 1.1em;
+    text-shadow: 0 0 30px rgba(108,200,255,0.18);
+  }
+  .caret { display: inline-block; width: .07em; height: .9em; margin-left: .06em; vertical-align: -.08em; background: var(--accent); animation: caret 1s step-end infinite; }
+  @keyframes caret { 50% { opacity: 0; } }
+
+  /* the file's cover sheet, mostly blanks */
+  .file { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin: 0 auto 22px; max-width: 30em;
+          background: rgba(108,200,255,0.14); border: 1px solid rgba(108,200,255,0.14); text-align: left; }
+  .file div { background: #070d19; padding: 9px 12px 10px; min-width: 0; }
+  .file dt { font-family: var(--mono); font-size: 9px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 5px; }
+  .file dd { font-family: var(--mono); font-size: 13px; color: var(--text); white-space: nowrap; height: 1.2em; }
+  .blank { display: inline-block; width: 82%; height: 1em; border-bottom: 1px dashed rgba(255,184,64,0.55); }
+
+  .lead { font-size: clamp(15px, 2.4vw, 18px); font-weight: 300; line-height: 1.6; color: var(--text); max-width: 30em; margin: 0 auto 28px; text-wrap: pretty; }
+  .lead b { color: #fff; font-weight: 600; }
+
+  .cta {
+    display: inline-flex; align-items: baseline; gap: 12px; font: inherit; cursor: pointer;
+    border: 1px solid var(--accent); background: rgba(255,184,64,0.05);
+    padding: 16px 26px; position: relative; overflow: hidden;
+    transition: background .25s, box-shadow .25s, transform .15s;
+  }
+  .cta::before { content: ''; position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .3s ease; z-index: 0; }
+  .cta:hover { box-shadow: 0 0 30px rgba(255,184,64,0.4); }
+  .cta:hover::before { transform: scaleX(1); }
+  .cta:active { transform: translateY(1px); }
+  .cta:focus-visible { outline: 2px solid var(--accent2); outline-offset: 3px; }
+  .cta > * { position: relative; z-index: 1; transition: color .25s; }
+  .cta-label { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
+  .cta-url { font-family: var(--mono); font-size: clamp(15px, 2.9vw, 22px); letter-spacing: .06em; color: #eef4ff; font-weight: 700; text-transform: uppercase; }
+  .cta:hover .cta-label { color: #4d3305; }
+  .cta:hover .cta-url   { color: #1a1002; }
+  .cta.deny { animation: shake .4s; }
+  @keyframes shake {
+    0%, 100% { transform: none; }
+    18% { transform: translateX(-9px); } 36% { transform: translateX(8px); }
+    54% { transform: translateX(-6px); } 72% { transform: translateX(4px); } 88% { transform: translateX(-2px); }
+  }
+
+  .foot { margin-top: 26px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; line-height: 1.7; color: var(--text-dim); text-wrap: balance; }
+  .foot a { color: var(--accent); text-decoration: none; border-bottom: 1px dotted rgba(255,184,64,0.5); }
+  .foot a:hover { border-bottom-style: solid; }
+
+  @media (max-width: 560px) {
+    .cta { flex-direction: column; align-items: center; gap: 4px; }
+    .tag { letter-spacing: .22em; }
+    .stamp { right: 6px; top: -16px; font-size: 11px; }
+    .file dd { font-size: 11px; }
+    .file div { padding: 8px 8px 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .caret, .cta.deny { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="board" aria-hidden="true"></canvas>
+<div id="vignette"></div>
+
+<main class="card" id="card">
+  <div class="stamp" aria-hidden="true">Draft</div>
+  <div class="tag">// SIM &middot; 020 &nbsp;&middot;&nbsp; <b>Untitled</b></div>
+  <h1 aria-label="Untitled project"><span id="name" aria-hidden="true">Untitled</span><span class="caret" aria-hidden="true"></span></h1>
+  <dl class="file">
+    <div><dt>Name</dt><dd><span class="blank"></span></dd></div>
+    <div><dt>Status</dt><dd>Drawing board</dd></div>
+    <div><dt>Release</dt><dd><span class="blank"></span></dd></div>
+  </dl>
+  <p class="lead"></p>
+  <button class="cta" id="peek" type="button">
+    <span class="cta-label">Sketch</span>
+    <span class="cta-url" id="answer" aria-live="polite">Take a peek</span>
+  </button>
+  <div class="foot">Coming soon &middot; check back<br><a href="../index.html" id="home">&larr; back to the open projects</a></div>
+</main>
+
+<script>
+'use strict';
+/* A blueprint sheet. An invisible hand drafts parts of something in the free space
+   round the card -- construction lines first, then outlines, holes, center lines,
+   dimensions that only ever read "??" -- and the pencil hops rather than cross behind
+   the card. When the sheet is full (or someone asks to peek), an eraser sweeps it
+   clean and it starts over. None of it adds up to anything: the parts are random. */
+(function () {
+  const cvs = document.getElementById('board');
+  const ctx = cvs.getContext('2d');
+  const card = document.getElementById('card');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MONO = "'Share Tech Mono', monospace";
+  const DIA = String.fromCharCode(0xD8);
+  let W = 0, H = 0, box = { l: 0, t: 0, r: 0, b: 0 }, ignoreCard = false;
+  const paper = document.createElement('canvas'), sheet = document.createElement('canvas');
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = a => a[(Math.random() * a.length) | 0];
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+  const STYLE = {
+    main:   { c: 'rgba(214,234,255,0.88)', w: 1.3, v: 680 },
+    thin:   { c: 'rgba(150,205,255,0.62)', w: 0.8, v: 950 },
+    center: { c: 'rgba(108,200,255,0.58)', w: 0.8, v: 1100, dash: [9, 3, 2, 3] },
+    constr: { c: 'rgba(150,205,255,0.18)', w: 0.7, v: 2400 },
+    hatch:  { c: 'rgba(150,205,255,0.42)', w: 0.7, v: 1700 },
+    amber:  { c: 'rgba(255,184,64,0.95)',  w: 1.4, v: 560 },
+  };
+  const TEXT = {
+    label: { c: 'rgba(214,234,255,0.82)', px: 11 },
+    note:  { c: 'rgba(150,205,255,0.62)', px: 10 },
+    q:     { c: 'rgba(255,184,64,0.95)',  px: 22 },
+  };
+  const NOTES = ['NOT TO SCALE', 'REV ?', 'SEE NOTE ?', 'TBD', 'DO NOT OPEN', 'v0.0.1', 'ASK LATER', '(UNTITLED)', 'FIG. ?', 'TOP SECRET?', 'WIP'];
+
+  /* -- primitives: polylines (drawn by length) and labels (drawn by character) -- */
+  function P(style, pts) {
+    let len = 0;
+    for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+    return { k: 'p', style: style, pts: pts, len: Math.max(len, 1) };
+  }
+  function T(x, y, str, style, align) { return { k: 't', x: x, y: y, str: str, style: style, align: align || 'center', len: str.length }; }
+  function circle(cx, cy, r, a0) {
+    a0 = a0 === undefined ? Math.random() * 6.283 : a0;
+    const n = Math.max(18, Math.round(r * 0.7)), pts = [];
+    for (let i = 0; i <= n; i++) { const a = a0 + (i / n) * 6.2832; pts.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    return pts;
+  }
+  function bez(p0, p1, p2, p3, n) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t;
+      pts.push(u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+               u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]);
+    }
+    return pts;
+  }
+  function dimH(out, xa, xb, y, yFrom, label, s) {
+    const d = Math.sign(y - yFrom) || -1, a = Math.max(4, s * 0.022);
+    out.push(P('thin', [xa, yFrom + d * 3, xa, y + d * 4]), P('thin', [xb, yFrom + d * 3, xb, y + d * 4]));
+    out.push(P('thin', [xa, y, xb, y]));
+    out.push(P('thin', [xa + a * 1.6, y - a * 0.6, xa, y, xa + a * 1.6, y + a * 0.6]), P('thin', [xb - a * 1.6, y - a * 0.6, xb, y, xb - a * 1.6, y + a * 0.6]));
+    if (label) out.push(T((xa + xb) / 2, d < 0 ? y - 5 : y + 13, label, 'label'));
+  }
+  function dimV(out, ya, yb, x, xFrom, label, s) {
+    const d = Math.sign(x - xFrom) || -1, a = Math.max(4, s * 0.022);
+    out.push(P('thin', [xFrom + d * 3, ya, x + d * 4, ya]), P('thin', [xFrom + d * 3, yb, x + d * 4, yb]));
+    out.push(P('thin', [x, ya, x, yb]));
+    out.push(P('thin', [x - a * 0.6, ya + a * 1.6, x, ya, x + a * 0.6, ya + a * 1.6]), P('thin', [x - a * 0.6, yb - a * 1.6, x, yb, x + a * 0.6, yb - a * 1.6]));
+    if (label) out.push(T(x + d * 6, (ya + yb) / 2 + 4, label, 'label', d < 0 ? 'right' : 'left'));
+  }
+  function hatch(out, rx, ry, rw, rh, sp) {
+    for (let d = -rh; d < rw; d += sp) {
+      const t0 = Math.max(0, -d / rh), t1 = Math.min(1, (rw - d) / rh);
+      if (t1 - t0 < 0.02) continue;
+      out.push(P('hatch', [rx + d + t0 * rh, ry + rh - t0 * rh, rx + d + t1 * rh, ry + rh - t1 * rh]));
+    }
+  }
+  // the one amber mark per part: a feature circled, a leader, and a question mark
+  function mystery(out, x, y, r, cx, cy, s) {
+    out.push(P('amber', circle(x, y, r, -2.4)));
+    let dx = x - cx, dy = y - cy; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+    if (dl < 2) { dx = 0.7; dy = -0.7; }
+    const ex = clamp(x + dx * (r + s * 0.17), cx - s * 0.46, cx + s * 0.46), ey = clamp(y + dy * (r + s * 0.17), cy - s * 0.42, cy + s * 0.46);
+    out.push(P('amber', [x + dx * r, y + dy * r, ex, ey]));
+    out.push(T(ex + dx * 8, ey + 8 + dy * 6, '?', 'q'));
+  }
+
+  /* -- parts: generic drafting, never anything in particular -- */
+  function flange(cx, cy, s, detail) {
+    const out = [], R = s * 0.3, r = R * 0.4, rb = R * 0.7, n = pick([4, 5, 6, 8]), hr = R * 0.085, a0 = Math.random() * 6.283;
+    out.push(P('constr', [cx - s * 0.5, cy, cx + s * 0.5, cy]), P('constr', [cx, cy - s * 0.5, cx, cy + s * 0.5]));
+    out.push(P('main', circle(cx, cy, R)), P('main', circle(cx, cy, r)), P('center', circle(cx, cy, rb)));
+    for (let k = 0; k < n; k++) { const a = a0 + k * 6.2832 / n; out.push(P('main', circle(cx + Math.cos(a) * rb, cy + Math.sin(a) * rb, hr))); }
+    out.push(P('center', [cx - R * 1.18, cy, cx + R * 1.18, cy]), P('center', [cx, cy - R * 1.18, cx, cy + R * 1.18]));
+    if (detail) dimH(out, cx - R, cx + R, cy - R - s * 0.1, cy - R * 0.2, DIA + ' ??', s);
+    if (Math.random() < 0.7) mystery(out, cx + Math.cos(a0) * rb, cy + Math.sin(a0) * rb, hr * 2.3, cx, cy, s);
+    return out;
+  }
+  function bracket(cx, cy, s, detail) {
+    const out = [], w = s * 0.6, h = s * 0.6, t = s * 0.13, x0 = cx - w / 2 + s * 0.05, y0 = cy - h / 2 - s * 0.02;
+    out.push(P('constr', [x0 - s * 0.12, y0 + h, x0 + w + s * 0.12, y0 + h]), P('constr', [x0, y0 - s * 0.1, x0, y0 + h + s * 0.1]));
+    out.push(P('main', [x0, y0, x0 + t, y0, x0 + t, y0 + h - t, x0 + w, y0 + h - t, x0 + w, y0 + h, x0, y0 + h, x0, y0]));
+    const hy = y0 + h * 0.3, hr = t * 0.28;
+    out.push(P('main', circle(x0 + t / 2, hy, hr)), P('center', [x0 - t * 0.4, hy, x0 + t * 1.4, hy]));
+    hatch(out, x0 + t, y0 + h - t, w - t, t, Math.max(5, s * 0.03));
+    if (detail) {
+      dimV(out, y0, y0 + h, x0 - s * 0.09, x0, '??', s);
+      dimH(out, x0, x0 + w, y0 + h + s * 0.09, y0 + h, '??.?', s);
+      out.push(T(x0 + t + (w - t) * 0.55, y0 + h * 0.36, pick(NOTES), 'note'));
+    }
+    if (Math.random() < 0.6) mystery(out, x0 + t / 2, hy, hr * 2.6, cx, cy, s);
+    return out;
+  }
+  function profile(cx, cy, s, detail) {
+    const out = [], by = cy + s * 0.24;
+    const p0 = [cx - s * 0.38, cy + s * 0.2], p3 = [cx + s * 0.38, cy + s * rnd(0.05, 0.2)];
+    const p1 = [cx - s * rnd(0.05, 0.25), cy - s * rnd(0.15, 0.42)], p2 = [cx + s * rnd(0.05, 0.22), cy + s * rnd(-0.38, 0.12)];
+    out.push(P('constr', [cx - s * 0.48, by, cx + s * 0.48, by]));
+    out.push(P('constr', [p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]]));
+    const tick = Math.max(3, s * 0.018);
+    for (const p of [p0, p1, p2, p3]) out.push(P('thin', [p[0] - tick, p[1], p[0] + tick, p[1]]), P('thin', [p[0], p[1] - tick, p[0], p[1] + tick]));
+    const curve = bez(p0, p1, p2, p3, 56);
+    out.push(P('main', curve));
+    const off = [];
+    for (let i = 0; i < curve.length; i += 2) {
+      const j = Math.min(curve.length - 2, i + 2), k = Math.max(0, i - 2);
+      let nx = -(curve[j + 1] - curve[k + 1]), ny = curve[j] - curve[k]; const nl = Math.hypot(nx, ny) || 1;
+      off.push(curve[i] + nx / nl * s * 0.035, curve[i + 1] + ny / nl * s * 0.035);
+    }
+    out.push(P('thin', off));
+    for (let q = 1; q <= 5; q++) {                   // stations, like a section profile
+      const i = Math.round(q / 6 * 56) * 2;
+      out.push(P('thin', [curve[i], by, curve[i], curve[i + 1]]));
+    }
+    if (detail) out.push(T(p1[0] + s * 0.06, p1[1] - 6, 'R ?', 'label', 'left'));
+    if (Math.random() < 0.6) { const i = 28 * 2; mystery(out, curve[i], curve[i + 1], s * 0.05, cx, cy + s * 0.3, s); }
+    return out;
+  }
+  function plate(cx, cy, s, detail) {
+    const out = [], w = s * 0.68, h = s * 0.44, c = s * 0.06, x0 = cx - w / 2, y0 = cy - h / 2;
+    out.push(P('constr', [x0 - s * 0.14, cy, x0 + w + s * 0.14, cy]));
+    out.push(P('main', [x0 + c, y0, x0 + w - c, y0, x0 + w, y0 + c, x0 + w, y0 + h - c, x0 + w - c, y0 + h, x0 + c, y0 + h, x0, y0 + h - c, x0, y0 + c, x0 + c, y0]));
+    const m = s * 0.045;
+    out.push(P('thin', [x0 + m, y0 + m, x0 + w - m, y0 + m, x0 + w - m, y0 + h - m, x0 + m, y0 + h - m, x0 + m, y0 + m]));
+    for (const sx of [-1, 1]) {                      // two slots
+      const sxc = cx + sx * w * 0.24, hw = s * 0.06, hh = s * 0.026, pts = [];
+      for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + i / 12 * Math.PI; pts.push(sxc + hw + Math.cos(a) * hh, cy + Math.sin(a) * hh); }
+      for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 + i / 12 * Math.PI; pts.push(sxc - hw + Math.cos(a) * hh, cy + Math.sin(a) * hh); }
+      pts.push(pts[0], pts[1]);
+      out.push(P('main', pts));
+    }
+    out.push(P('center', [cx, y0 - s * 0.08, cx, y0 + h + s * 0.08]));
+    if (detail) {
+      dimH(out, x0, x0 + w, y0 - s * 0.1, y0, '??', s);
+      dimV(out, y0, y0 + h, x0 + w + s * 0.09, x0 + w, '?', s);
+      out.push(T(cx, y0 + h + s * 0.17, pick(NOTES), 'note'));
+    }
+    if (Math.random() < 0.55) mystery(out, cx + w * 0.24, cy, s * 0.09, cx, cy, s);
+    return out;
+  }
+  const PARTS = [flange, bracket, profile, plate];
+
+  /* -- the sheet: free zones round the card, tiled into squares, one part each -- */
+  function inBox(x, y, pad) { return !ignoreCard && x > box.l - pad && x < box.r + pad && y > box.t - pad && y < box.b + pad; }
+  function segHitsBox(x0, y0, x1, y1) {          // Liang-Barsky against the padded card
+    if (ignoreCard) return false;
+    let t0 = 0, t1 = 1;
+    const dx = x1 - x0, dy = y1 - y0;
+    const p = [-dx, dx, -dy, dy], q = [x0 - box.l, box.r - x0, y0 - box.t, box.b - y0];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+      const r = q[i] / p[i];
+      if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return true;
+  }
+  function slots() {
+    const Z = ignoreCard ? [{ x: 0, y: 0, w: W, h: H }] : [
+      { x: 0, y: 0, w: box.l, h: H }, { x: box.r, y: 0, w: W - box.r, h: H },
+      { x: box.l, y: 0, w: box.r - box.l, h: box.t }, { x: box.l, y: box.b, w: box.r - box.l, h: H - box.b }];
+    const out = [];
+    for (const z of Z) {
+      if (Math.min(z.w, z.h) < 70) continue;
+      const s = Math.min(z.w, z.h, 300), nx = Math.floor(z.w / s), ny = Math.floor(z.h / s);
+      const ox = z.x + (z.w - nx * s) / 2, oy = z.y + (z.h - ny * s) / 2;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) out.push({ x: ox + (i + 0.5) * s, y: oy + (j + 0.5) * s, s: s * 0.86 });
+    }
+    return out.sort(() => Math.random() - 0.5).slice(0, 5);
+  }
+  let prims = [], pi = 0, prog = 0;
+  function newSheet() {
+    let sl = slots();
+    if (!sl.length && !ignoreCard) { ignoreCard = true; sl = slots(); }   // phones: no free space at all, so draw behind the card
+    prims = [];
+    const kinds = PARTS.slice().sort(() => Math.random() - 0.5);
+    sl.forEach((z, i) => { prims = prims.concat(kinds[i % kinds.length](z.x, z.y, z.s, z.s >= 150)); });
+    pi = 0; prog = 0; pen.mode = 'travel'; pen.hop = 0; idle = 0;
+  }
+
+  /* -- paper: blueprint grid, sheet border with zone marks, title block -- */
+  function paintPaper() {
+    paper.width = cvs.width; paper.height = cvs.height;
+    const g = paper.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.hypot(W, H) / 2);
+    bg.addColorStop(0, '#0a1a33'); bg.addColorStop(1, '#040a15');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (let pass = 0; pass < 2; pass++) {
+      const step = pass ? 60 : 12;
+      g.strokeStyle = pass ? 'rgba(108,200,255,0.085)' : 'rgba(108,200,255,0.035)'; g.lineWidth = 1;
+      g.beginPath();
+      for (let x = 0.5; x < W; x += step) { g.moveTo(x, 0); g.lineTo(x, H); }
+      for (let y = 0.5; y < H; y += step) { g.moveTo(0, y); g.lineTo(W, y); }
+      g.stroke();
+    }
+    const m = 12;
+    g.strokeStyle = 'rgba(150,205,255,0.28)'; g.lineWidth = 1;
+    g.strokeRect(m + 0.5, m + 0.5, W - 2 * m - 1, H - 2 * m - 1);
+    g.font = '9px ' + MONO; g.fillStyle = 'rgba(150,205,255,0.4)'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const cols = Math.max(2, Math.round(W / 220)), rows = Math.max(2, Math.round(H / 220));
+    for (let i = 0; i < cols; i++) {
+      const x = m + (W - 2 * m) * (i + 0.5) / cols;
+      g.fillText(String(i + 1), x, m / 2 + 0.5); g.fillText(String(i + 1), x, H - m / 2);
+      if (i) { const xt = m + (W - 2 * m) * i / cols; g.fillRect(xt, m, 1, 5); g.fillRect(xt, H - m - 5, 1, 5); }
+    }
+    for (let j = 0; j < rows; j++) {
+      const y = m + (H - 2 * m) * (j + 0.5) / rows, L = String.fromCharCode(65 + j);
+      g.fillText(L, m / 2, y); g.fillText(L, W - m / 2, y);
+      if (j) { const yt = m + (H - 2 * m) * j / rows; g.fillRect(m, yt, 5, 1); g.fillRect(W - m - 5, yt, 5, 1); }
+    }
+    // title block, bottom right, if the card leaves room for it
+    const bw = 232, bh = 58, bx = W - m - bw - 6, by = H - m - bh - 6;
+    if (W > 700 && !inBox(bx, by, 4) && !inBox(bx + bw, by, 4)) {
+      g.fillStyle = 'rgba(4,10,21,0.6)'; g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = 'rgba(150,205,255,0.35)'; g.strokeRect(bx + 0.5, by + 0.5, bw, bh);
+      g.beginPath();
+      g.moveTo(bx, by + 30.5); g.lineTo(bx + bw, by + 30.5);
+      g.moveTo(bx + 82.5, by + 30); g.lineTo(bx + 82.5, by + bh);
+      g.moveTo(bx + 136.5, by + 30); g.lineTo(bx + 136.5, by + bh);
+      g.moveTo(bx + 176.5, by + 30); g.lineTo(bx + 176.5, by + bh);
+      g.stroke();
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      g.fillStyle = 'rgba(150,205,255,0.45)'; g.font = '8px ' + MONO;
+      g.fillText('TITLE', bx + 6, by + 11); g.fillText('DATE', bx + 6, by + 40); g.fillText('DWG NO', bx + 88, by + 40);
+      g.fillText('REV', bx + 142, by + 40); g.fillText('SCALE', bx + 182, by + 40);
+      g.strokeStyle = 'rgba(255,184,64,0.5)'; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(bx + 40, by + 22.5); g.lineTo(bx + bw - 10, by + 22.5); g.stroke(); g.setLineDash([]);
+      g.fillStyle = 'rgba(214,234,255,0.75)'; g.font = '10px ' + MONO;
+      g.fillText('__/__/____', bx + 6, by + 52); g.fillText('020', bx + 88, by + 52); g.fillText('?', bx + 142, by + 52); g.fillText('N.T.S.', bx + 182, by + 52);
+    }
+  }
+
+  /* -- drawing helpers -- */
+  function strokePart(g, pr, f) {                // returns where the pencil is
+    const st = STYLE[pr.style], pts = pr.pts, target = pr.len * f;
+    g.strokeStyle = st.c; g.lineWidth = st.w; g.setLineDash(st.dash || []);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(pts[0], pts[1]);
+    let acc = 0, ex = pts[0], ey = pts[1];
+    for (let i = 2; i < pts.length; i += 2) {
+      const sl = Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+      if (acc + sl >= target) { const t = sl > 0 ? (target - acc) / sl : 1; ex = pts[i - 2] + (pts[i] - pts[i - 2]) * t; ey = pts[i - 1] + (pts[i + 1] - pts[i - 1]) * t; g.lineTo(ex, ey); break; }
+      acc += sl; ex = pts[i]; ey = pts[i + 1]; g.lineTo(ex, ey);
+    }
+    g.stroke(); g.setLineDash([]);
+    return [ex, ey];
+  }
+  function textPart(g, pr, f) {
+    const st = TEXT[pr.style];
+    g.font = (pr.style === 'q' ? 'bold ' : '') + st.px + 'px ' + MONO;
+    const full = g.measureText(pr.str).width, n = Math.ceil(pr.len * f), sub = pr.str.slice(0, n);
+    const x0 = pr.align === 'center' ? pr.x - full / 2 : pr.align === 'right' ? pr.x - full : pr.x;
+    g.fillStyle = st.c; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillText(sub, x0, pr.y);
+    return [x0 + g.measureText(sub).width, pr.y];
+  }
+  function startOf(pr) {
+    if (pr.k === 'p') return [pr.pts[0], pr.pts[1]];
+    ctx.font = TEXT[pr.style].px + 'px ' + MONO;
+    const w = ctx.measureText(pr.str).width;
+    return [pr.align === 'center' ? pr.x - w / 2 : pr.align === 'right' ? pr.x - w : pr.x, pr.y];
+  }
+  function commit(pr) {
+    const g = sheet.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (pr.k === 'p') strokePart(g, pr, 1); else textPart(g, pr, 1);
+  }
+  function clearSheet() { const g = sheet.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, sheet.width, sheet.height); }
+
+  function drawPencil(x, y, a, lifted, clock) {
+    if (a < 0.02) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 16);
+    glow.addColorStop(0, 'rgba(255,184,64,' + (lifted ? 0.18 : 0.45) + ')'); glow.addColorStop(1, 'rgba(255,184,64,0)');
+    ctx.fillStyle = glow; ctx.fillRect(x - 16, y - 16, 32, 32);
+    const lift = lifted ? 7 : 0;
+    ctx.translate(x + lift * 0.5, y - lift);
+    ctx.rotate(-0.85 + Math.sin(clock * 3.1) * 0.03);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';                                 // shadow on the paper
+    ctx.fillRect(6 + lift, 4 + lift, 46, 6);
+    ctx.fillStyle = '#2b2b30'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(3.4, -1.3); ctx.lineTo(3.4, 1.3); ctx.closePath(); ctx.fill();   // lead
+    ctx.fillStyle = '#e8cfa0'; ctx.beginPath(); ctx.moveTo(3.4, -1.3); ctx.lineTo(10, -3.2); ctx.lineTo(10, 3.2); ctx.lineTo(3.4, 1.3); ctx.closePath(); ctx.fill(); // wood
+    ctx.fillStyle = '#ffb840'; ctx.fillRect(10, -3.2, 34, 6.4);         // body
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(10, -3.2, 34, 1.6);
+    ctx.fillStyle = 'rgba(120,70,0,0.35)'; ctx.fillRect(10, 1.4, 34, 1.8);
+    ctx.fillStyle = '#b9c2cf'; ctx.fillRect(44, -3.4, 4.4, 6.8);        // ferrule
+    ctx.fillStyle = '#e48d8d'; ctx.fillRect(48.4, -3.2, 4.6, 6.4);      // eraser
+    ctx.restore();
+  }
+
+  /* -- pencil + eraser state -- */
+  const pen = { x: 0, y: 0, a: 0, mode: 'travel', hop: 0, tx: 0, ty: 0 };
+  let erase = null, idle = 0, crumbs = [];
+  function startErase() { if (!erase) erase = { x: -40, t: 0 }; }
+
+  function step(dt, clock) {
+    if (erase) {
+      erase.x += dt * (W + 120) / (RM ? 2.4 : 1.35); erase.t += dt;
+      const g = sheet.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, Math.max(0, erase.x), H);
+      pen.a = Math.max(0, pen.a - dt * 4);
+      const ey = H / 2 + Math.sin(erase.t * 9) * H * 0.44;
+      erase.y = ey;
+      if (!RM && crumbs.length < 120) for (let i = 0; i < 3; i++) crumbs.push({ x: erase.x + rnd(-6, 6), y: ey + rnd(-8, 8), vx: rnd(-30, 50), vy: rnd(-40, 20), l: 0, s: rnd(1, 2.4) });
+      if (erase.x > W + 60) { erase = null; clearSheet(); newSheet(); }
+      return;
+    }
+    if (pi >= prims.length) {                                           // sheet done: admire it, then wipe it
+      idle += dt;
+      pen.a = Math.max(0, pen.a - dt * 1.5);
+      if (idle > 2.4) startErase();
+      return;
+    }
+    const pr = prims[pi];
+    if (pen.mode === 'travel') {
+      const s = startOf(pr);
+      if (pen.hop) {                                                    // fade out, jump past the card, fade in
+        pen.a -= dt * 7;
+        if (pen.a <= 0) { pen.a = 0; pen.x = s[0]; pen.y = s[1]; pen.hop = 0; }
+        return;
+      }
+      pen.a = Math.min(1, pen.a + dt * 6);
+      const dx = s[0] - pen.x, dy = s[1] - pen.y, d = Math.hypot(dx, dy), v = 2400 * dt;
+      if (d <= v) { pen.x = s[0]; pen.y = s[1]; pen.mode = 'draw'; prog = 0; }
+      else { pen.x += dx / d * v; pen.y += dy / d * v; }
+      return;
+    }
+    pen.a = Math.min(1, pen.a + dt * 6);
+    prog += pr.k === 'p' ? dt * STYLE[pr.style].v / pr.len : dt * 30 / pr.len;
+    if (prog >= 1) {
+      commit(pr);
+      pi++; prog = 0; pen.mode = 'travel';
+      if (pi < prims.length) {
+        const s = startOf(prims[pi]);
+        pen.hop = segHitsBox(pen.x, pen.y, s[0], s[1]) ? 1 : 0;
+      }
+    }
+  }
+
+  /* -- layout + loop -- */
+  function layout() {
+    W = innerWidth; H = innerHeight;
+    cvs.width = Math.floor(W * dpr); cvs.height = Math.floor(H * dpr);
+    cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+    sheet.width = cvs.width; sheet.height = cvs.height;
+    const cw = card.offsetWidth, ch = card.offsetHeight;               // layout box: unaffected by the rise animation
+    const cl = (W - cw) / 2, ct = (H - ch) / 2, pad = 16;
+    box = { l: cl - pad, t: ct - pad, r: cl + cw + pad, b: ct + ch + pad };
+    ignoreCard = false;
+    paintPaper();
+    erase = null; crumbs = [];
+    newSheet();
+    if (prims.length) { const s = startOf(prims[0]); pen.x = s[0]; pen.y = s[1]; }
+  }
+
+  let clock = 0, last = -1, raf = 0;
+  function frame(now) {
+    if (last < 0) last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;   // first rAF stamp can predate init
+    clock += dt;
+    step(dt, clock);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(paper, 0, 0);
+    ctx.drawImage(sheet, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!erase && pen.mode === 'draw' && pi < prims.length) {
+      const pr = prims[pi], at = pr.k === 'p' ? strokePart(ctx, pr, Math.min(1, prog)) : textPart(ctx, pr, Math.min(1, prog));
+      pen.x = at[0]; pen.y = at[1];
+    }
+    drawPencil(pen.x, pen.y, pen.a, pen.mode !== 'draw', clock);
+
+    if (erase) {
+      const band = ctx.createLinearGradient(erase.x - 70, 0, erase.x + 10, 0);
+      band.addColorStop(0, 'rgba(214,234,255,0)'); band.addColorStop(0.85, 'rgba(214,234,255,0.06)'); band.addColorStop(1, 'rgba(214,234,255,0)');
+      ctx.fillStyle = band; ctx.fillRect(erase.x - 70, 0, 80, H);
+      ctx.save();                                                       // the eraser block, scrubbing
+      ctx.translate(erase.x, erase.y); ctx.rotate(0.35 + Math.sin(erase.t * 9) * 0.15);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-15, -6, 34, 18);
+      ctx.fillStyle = '#e48d8d'; ctx.fillRect(-19, -9, 38, 18);
+      ctx.fillStyle = '#3d6fb8'; ctx.fillRect(-6, -9.5, 22, 19);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(-19, -9, 38, 3);
+      ctx.restore();
+    }
+    for (let i = crumbs.length - 1; i >= 0; i--) {
+      const c = crumbs[i]; c.l += dt;
+      if (c.l > 1.1) { crumbs.splice(i, 1); continue; }
+      c.vy += 160 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
+      ctx.fillStyle = 'rgba(228,141,141,' + (0.8 * (1 - c.l / 1.1)).toFixed(3) + ')';
+      ctx.fillRect(c.x, c.y, c.s, c.s);
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  layout();
+  let rsz = 0;
+  window.addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(layout, 120); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);   // re-measure with the real fonts
+  raf = requestAnimationFrame(frame);
+  window.addEventListener('pagehide', () => cancelAnimationFrame(raf));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelAnimationFrame(raf);
+    else { last = -1; raf = requestAnimationFrame(frame); }
+  });
+
+  /* -- the name: naming things is hard -- */
+  const NAMES = ['Untitled', 'Untitled (2)', 'untitled_final', 'untitled_final_v2', 'New Project', 'Project ?', 'Untitled'];
+  const elName = document.getElementById('name');
+  let ni = 0;
+  function typeName() {
+    const target = NAMES[ni % NAMES.length];
+    let n = 0;
+    (function type() {
+      elName.textContent = target.slice(0, n);
+      if (n++ < target.length) setTimeout(type, 70 + Math.random() * 60);
+      else setTimeout(back, 1700 + Math.random() * 900);
+    })();
+    function back() {
+      let k = target.length;
+      (function del() {
+        elName.textContent = target.slice(0, k);
+        if (k-- > 0) setTimeout(del, 32);
+        else { ni++; setTimeout(typeName, 420); }
+      })();
+    }
+  }
+  if (!RM) setTimeout(() => { ni = 1; typeName(); }, 2600);
+
+  /* -- the button: you can look, but it erases itself -- */
+  const ask = document.getElementById('peek'), answer = document.getElementById('answer');
+  const NO = ['Not yet', 'Still sketching', 'Erased it. Again.', 'Almost (not really)', 'Check back soon'];
+  let tries = 0, reset = 0;
+  ask.addEventListener('click', () => {
+    answer.textContent = NO[tries++ % NO.length];
+    card.classList.add('alarm');
+    ask.classList.remove('deny'); void ask.offsetWidth; ask.classList.add('deny');
+    startErase();
+    clearTimeout(reset);
+    reset = setTimeout(() => { answer.textContent = 'Take a peek'; card.classList.remove('alarm'); }, 1700);
+  });
+
+  /* -- inside the site shell, "back" switches frames instead of loading the shell into this one -- */
+  document.getElementById('home').addEventListener('click', e => {
+    if (window.parent === window) return;
+    e.preventDefault();
+    window.parent.postMessage({ sq: 'show', page: 0 }, '*');
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magnetic Field Lab &mdash; Magnet Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* palette, pole colors and the plasma ramp are taken from magneticfields' own CSS / colormaps */
+  :root {
+    --bg: #05070d;
+    --panel-bg: rgba(9, 12, 20, 0.93);
+    --border: rgba(89, 216, 255, 0.16);
+    --accent: #59d8ff;
+    --accent2: #b08cff;
+    --north: #ff4d63;
+    --south: #3d8bff;
+    --text: #d3dcee;
+    --text-dim: #6c7891;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Rajdhani', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  html { background: var(--bg); }
+  body {
+    background: radial-gradient(ellipse at 50% 46%, rgba(89,216,255,0.045) 0%, var(--bg) 66%);
+    color: var(--text); font-family: var(--sans); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* -- Backdrop: the field itself (interactive), then a vignette -- */
+  #field { position: fixed; inset: 0; z-index: 0; touch-action: none; cursor: crosshair; }
+  #vig { position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(2,3,7,0.62) 100%); }
+
+  /* -- Card -- */
+  .card {
+    position: relative; z-index: 2; width: min(640px, 90vw);
+    background: var(--panel-bg); border: 1px solid var(--border); border-top: 2px solid var(--accent);
+    box-shadow: 0 0 90px rgba(89,216,255,0.10); backdrop-filter: blur(4px);
+    padding: clamp(26px, 4.6vw, 48px) clamp(24px, 5vw, 56px) clamp(26px, 4vw, 44px);
+    text-align: center; animation: rise .6s cubic-bezier(.2,.7,.3,1) both;
+  }
+  .card::before { content: ''; position: absolute; top: -2px; left: 44px; width: 64px; height: 2px; background: var(--accent2); }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+
+  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .34em; color: var(--accent); text-transform: uppercase; margin-bottom: 18px; }
+  .tag b { color: var(--accent2); font-weight: 400; white-space: nowrap; }
+
+  /* probe strip: a compass, |B| and where it sits on the ramp, read off the probe in the backdrop */
+  .probe { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 20px; font-family: var(--mono); }
+  .dial-wrap { position: relative; width: 46px; height: 46px; flex-shrink: 0; }
+  .dial {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 1px solid rgba(89,216,255,0.30);
+    background: radial-gradient(circle, rgba(89,216,255,0.08) 0%, transparent 70%);
+  }
+  /* four bearing ticks round the rim (N brighter), masked to a thin ring */
+  .dial::before {
+    content: ''; position: absolute; inset: 2px; border-radius: 50%;
+    background: conic-gradient(from -4deg, rgba(89,216,255,0.75) 0 8deg, transparent 8deg 86deg, rgba(89,216,255,0.3) 86deg 94deg,
+                               transparent 94deg 176deg, rgba(89,216,255,0.3) 176deg 184deg, transparent 184deg 266deg,
+                               rgba(89,216,255,0.3) 266deg 274deg, transparent 274deg);
+    -webkit-mask: radial-gradient(circle, transparent 0 76%, #000 78%);
+            mask: radial-gradient(circle, transparent 0 76%, #000 78%);
+  }
+  .needle {
+    position: absolute; left: 50%; top: 50%; width: 7px; height: 36px; margin: -18px 0 0 -3.5px;
+    background: linear-gradient(var(--north) 50%, var(--south) 50%);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    filter: drop-shadow(0 0 4px rgba(255,77,99,0.45));
+    will-change: transform;
+  }
+  .dial-wrap::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e8f4ff; }
+  .read { text-align: left; min-width: 132px; }
+  .rl { font-size: 9.5px; letter-spacing: .2em; color: var(--text-dim); text-transform: uppercase; margin-bottom: 2px; }
+  .rv { font-size: 22px; color: #eaf6ff; letter-spacing: .02em; white-space: nowrap; }
+  .rv small { font-size: 9.5px; letter-spacing: .18em; color: var(--text-dim); margin-left: 4px; }
+  .rv em { font-style: normal; font-size: 11px; letter-spacing: .08em; color: var(--accent2); margin-left: 10px; }
+  .legend { width: 116px; position: relative; flex-shrink: 0; }
+  .ramp { height: 6px; background: linear-gradient(90deg, #3d4bff, #8a3dff, #de43e8, #ff5a8c, #ff9d47, #ffe55c); }
+  .tick { position: absolute; top: -4px; left: 0; width: 2px; height: 14px; margin-left: -1px; background: #fff; box-shadow: 0 0 6px #fff; will-change: transform; }
+  .ends { display: flex; justify-content: space-between; font-size: 8.5px; letter-spacing: .16em; color: var(--text-dim); margin-top: 7px; text-transform: uppercase; }
+
+  h1 {
+    font-family: var(--sans); font-weight: 700; line-height: 1.06; letter-spacing: .01em;
+    font-size: clamp(30px, 6.2vw, 56px); color: #f1f6ff; margin-bottom: 18px;
+    text-shadow: 0 0 30px rgba(89,216,255,0.2);
+  }
+  h1 .hl { color: var(--accent); }
+  .lead { font-size: clamp(15px, 2.4vw, 18px); font-weight: 300; line-height: 1.6; color: var(--text); max-width: 31em; margin: 0 auto 30px; text-wrap: pretty; }
+  .lead b { color: #fff; font-weight: 600; }
+
+  .cta {
+    display: inline-flex; align-items: baseline; gap: 12px; text-decoration: none;
+    border: 1px solid var(--accent); background: rgba(89,216,255,0.05);
+    padding: 16px 26px; position: relative; overflow: hidden;
+    transition: background .25s, box-shadow .25s, transform .15s;
+  }
+  .cta::before { content: ''; position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .3s ease; z-index: 0; }
+  .cta:hover { box-shadow: 0 0 30px rgba(89,216,255,0.42); }
+  .cta:hover::before { transform: scaleX(1); }
+  .cta:active { transform: translateY(1px); }
+  .cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .cta > * { position: relative; z-index: 1; transition: color .25s; }
+  .cta-label { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
+  .cta-url { font-family: var(--mono); font-size: clamp(13px, 2.55vw, 20px); letter-spacing: 0; color: #f1f6ff; font-weight: 700; }
+  .cta-arrow { font-size: clamp(17px, 3vw, 22px); color: var(--accent); transition: transform .25s, color .25s; }
+  .cta:hover .cta-label { color: #06404f; }
+  .cta:hover .cta-url   { color: #021319; }
+  .cta:hover .cta-arrow { color: #021319; transform: translateX(5px); }
+
+  .foot { margin-top: 26px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; line-height: 1.7; color: var(--text-dim); text-wrap: balance; }
+  .foot span { color: var(--accent); }
+  .foot i { font-style: normal; color: #aebbd2; }
+
+  @media (max-width: 560px) {
+    .cta { flex-direction: column; align-items: center; gap: 4px; padding: 14px 16px; }
+    .tag { letter-spacing: .22em; }
+    .probe { gap: 12px; }
+    .legend { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="field" aria-hidden="true"></canvas>
+<div id="vig"></div>
+
+<main class="card" id="card">
+  <div class="tag">// MAGNET SIMULATOR &nbsp;&middot;&nbsp; <b>Live site</b></div>
+  <div class="probe" aria-hidden="true">
+    <div class="dial-wrap"><div class="dial"></div><i class="needle" id="needle"></i></div>
+    <div class="read">
+      <div class="rl">Probe &middot; |B|</div>
+      <div class="rv"><span id="mt">0.00</span><small>mT</small><em id="gs">0 G</em></div>
+    </div>
+    <div class="legend"><div class="ramp"></div><i class="tick" id="tick"></i><div class="ends"><span>weak</span><span>strong</span></div></div>
+  </div>
+  <h1>Magnetic Field Lab<br><span class="hl">see the invisible.</span></h1>
+  <p class="lead">Drop bar, ring, sphere and horseshoe magnets &mdash; or <b>electromagnets</b> with real cores and currents &mdash; into a 3D scene and watch their <b>field lines</b> re-trace live as you drag them around. Probe the field anywhere, slice it with a plane of compass needles, or load a classic like a Halbach array or a magnetic bottle.</p>
+  <a class="cta" href="https://magnets.squimballstudios.com" target="_blank" rel="noopener noreferrer">
+    <span class="cta-label">Open it at</span>
+    <span class="cta-url">magnets.squimballstudios.com</span>
+    <span class="cta-arrow">&rarr;</span>
+  </a>
+  <div class="foot"><i>Drag a magnet on the backdrop &middot; tap one to flip it</i><br>Opens in a new tab &nearr; &middot; a <span>Squimball Studios</span> project</div>
+</main>
+
+<script>
+'use strict';
+/* Four magnets parked in the gutters round the card: two bars, a horseshoe and an AC
+   electromagnet whose current swings through zero and reverses. Each is a pair of
+   softened magnetic poles, so the field anywhere is a sum of inverse-square terms.
+   Every frame the field lines are re-traced from the north poles (midpoint steps,
+   sized by the distance to the nearest pole), colored by |B| on the site's plasma
+   ramp, with dashes flowing north to south along them. A grid of faint compass
+   needles fills the rest, and a probe (the pointer, or a wanderer when idle) feeds
+   the compass and the |B| readout in the card. */
+(function () {
+  const cvs = document.getElementById('field');
+  const ctx = cvs.getContext('2d');
+  const card = document.getElementById('card');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let W = 0, H = 0, S = 1;
+  let box = { l: 0, t: 0, r: 0, b: 0 };    // the card, padded (layout box, not the animated one)
+  let ignoreCard = false;                  // phones: the card covers nearly everything
+
+  const PLASMA = ['#3d4bff', '#8a3dff', '#de43e8', '#ff5a8c', '#ff9d47', '#ffe55c'];
+  const BINS = PLASMA.length;
+  const LO = Math.log10(0.004), HI = Math.log10(4);   // |B| range of the ramp, in pole units
+  const MT = 140;                                       // pole units -> mT for the readout
+  const NORTH = '#ff4d63', SOUTH = '#3d8bff';
+
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const strength = m => clamp((Math.log10(Math.max(m, 1e-9)) - LO) / (HI - LO), 0, 1);
+  const wrapPi = a => { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; };
+
+  /* -- magnets -- */
+  const KINDS = ['bar', 'coil', 'horseshoe', 'bar'];
+  const magnets = KINDS.map((kind, i) => ({
+    kind: kind, x: 0, y: 0, ax: 0, ay: 0, ang: 0, ang0: 0, L: 30, s: 1, flash: 0,
+    ampX: 0, ampY: 0, w1: 0.11 + i * 0.023, w2: 0.087 + i * 0.019, w3: 0.06 + i * 0.017,
+    p1: Math.random() * 6.283, p2: Math.random() * 6.283, p3: Math.random() * 6.283,
+    seeds: kind === 'horseshoe' ? 14 : kind === 'coil' ? 16 : 18, cur: 1, held: false,
+  }));
+  const coilPhase = Math.random() * 6.283;
+
+  // poles: x, y, q, soft^2 -- rebuilt every frame from the magnets
+  const P = new Float64Array(8 * 4), PM = new Int8Array(8);
+  let NP = 0;
+  function poles(t) {
+    NP = 0;
+    for (let i = 0; i < magnets.length; i++) {
+      const m = magnets[i], c = Math.cos(m.ang), s = Math.sin(m.ang), L = m.L;
+      m.cur = m.kind === 'coil' ? Math.sin(t * 0.63 + coilPhase) : 1;      // AC: about a 10 s cycle
+      const q = L * L * m.s * m.cur, soft = (0.42 * L) * (0.42 * L);
+      let nu, nv, su, sv;
+      if (m.kind === 'horseshoe') { nu = 0.55 * L; nv = 0.45 * L; su = 0.55 * L; sv = -0.45 * L; }
+      else { nu = L; nv = 0; su = -L; sv = 0; }
+      addPole(m.x + c * nu - s * nv, m.y + s * nu + c * nv, q, soft, i);
+      addPole(m.x + c * su - s * sv, m.y + s * su + c * sv, -q, soft, i);
+    }
+  }
+  function addPole(x, y, q, soft, mi) {
+    const o = NP * 4;
+    P[o] = x; P[o + 1] = y; P[o + 2] = q; P[o + 3] = soft; PM[NP] = mi; NP++;
+  }
+  // B at (x, y) -> F[0], F[1]; nearest pole index -> F[2], its squared distance -> F[3]
+  const F = new Float64Array(4);
+  function field(x, y) {
+    let bx = 0, by = 0, nd = 1e18, ni = -1;
+    for (let i = 0; i < NP; i++) {
+      const o = i * 4, dx = x - P[o], dy = y - P[o + 1], r2 = dx * dx + dy * dy;
+      const d2 = r2 + P[o + 3];                       // softened: never zero, so no division by zero
+      const k = P[o + 2] / (d2 * Math.sqrt(d2));
+      bx += k * dx; by += k * dy;
+      if (r2 < nd) { nd = r2; ni = i; }
+    }
+    F[0] = bx; F[1] = by; F[2] = ni; F[3] = nd;
+  }
+
+  /* -- field-line tracing into one shared buffer -- */
+  const MAXP = 90000;
+  const LX = new Float32Array(MAXP), LY = new Float32Array(MAXP), LT = new Float32Array(MAXP);
+  const lines = [];                        // { a, b, mi } index range into the buffer + source magnet
+  function traceAll() {
+    lines.length = 0;
+    let n = 0;
+    const lim = 4 * (W + H), M = 70;
+    for (let p = 0; p < NP; p++) {
+      const o = p * 4, q = P[o + 2];
+      if (q <= 0) continue;
+      const m = magnets[PM[p]], K = m.seeds, r0 = Math.sqrt(P[o + 3]) * 0.9 + 1.5;
+      for (let k = 0; k < K; k++) {
+        if (n >= MAXP - 2) return;
+        const a = m.ang + (Math.PI * 2 * (k + 0.5)) / K;
+        let x = P[o] + Math.cos(a) * r0, y = P[o + 1] + Math.sin(a) * r0, len = 0;
+        const start = n;
+        for (let step = 0; step < 900 && n < MAXP - 1; step++) {
+          field(x, y);
+          const b1 = Math.hypot(F[0], F[1]);
+          if (b1 < 1e-9) break;
+          LX[n] = x; LY[n] = y; LT[n] = strength(b1); n++;
+          const ni = F[2], near = Math.sqrt(F[3]);
+          if (step > 2 && P[ni * 4 + 2] < 0 && near < Math.sqrt(P[ni * 4 + 3]) * 0.6) {   // reached a south pole
+            LX[n] = P[ni * 4]; LY[n] = P[ni * 4 + 1]; LT[n] = LT[n - 1]; n++;
+            break;
+          }
+          if (step > 6 && P[ni * 4 + 2] > 0 && near < r0 * 0.7) break;                     // looped back into a north
+          const h = clamp(near * 0.3, 1.6, 14);
+          const mx = x + 0.5 * h * F[0] / b1, my = y + 0.5 * h * F[1] / b1;            // midpoint step
+          field(mx, my);
+          const b2 = Math.hypot(F[0], F[1]);
+          if (b2 < 1e-9) break;
+          x += h * F[0] / b2; y += h * F[1] / b2; len += h;
+          if (x < -M || x > W + M || y < -M || y > H + M || len > lim) { LX[n] = x; LY[n] = y; LT[n] = LT[n - 1]; n++; break; }
+        }
+        if (n - start > 1) lines.push({ a: start, b: n, mi: PM[p] });
+      }
+    }
+  }
+
+  /* -- layout: magnets in the gutters, the card kept clear -- */
+  function layout() {
+    W = innerWidth; H = innerHeight; S = Math.min(W, H);
+    cvs.width = Math.floor(W * dpr); cvs.height = Math.floor(H * dpr);
+    cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+    const cw = card.offsetWidth, ch = card.offsetHeight;   // offsetWidth/Height: unaffected by the rise animation
+    const cl = (W - cw) / 2, ct = (H - ch) / 2, pad = 14;
+    box = { l: cl - pad, t: ct - pad, r: cl + cw + pad, b: ct + ch + pad };
+    ignoreCard = (cw * ch) / Math.max(1, W * H) > 0.75;
+    const side = Math.max(0, Math.min(box.l, W - box.r)), band = Math.max(0, Math.min(box.t, H - box.b));
+    const Lmax = Math.max(46, S * 0.05);
+    let slots, L, ampX, ampY;
+    if (!ignoreCard && side >= band && side >= 64) {
+      L = clamp(side * 0.26, 14, Lmax);
+      const xl = box.l / 2, xr = (box.r + W) / 2;
+      slots = [[xl, H * 0.29], [xr, H * 0.71], [xl, H * 0.73], [xr, H * 0.27]];
+      ampX = Math.max(0, side / 2 - L * 1.2 - 8) * 0.6; ampY = H * 0.07;
+    } else if (!ignoreCard && band >= 64) {
+      L = clamp(band * 0.26, 14, Lmax);
+      const yt = box.t / 2, yb = (box.b + H) / 2;
+      slots = [[W * 0.27, yt], [W * 0.73, yb], [W * 0.73, yt], [W * 0.27, yb]];
+      ampX = W * 0.07; ampY = Math.max(0, band / 2 - L * 1.2 - 8) * 0.6;
+    } else {
+      ignoreCard = true;
+      L = clamp(S * 0.07, 14, 40);
+      slots = [[W * 0.24, H * 0.22], [W * 0.76, H * 0.78], [W * 0.24, H * 0.78], [W * 0.76, H * 0.22]];
+      ampX = W * 0.05; ampY = H * 0.04;
+    }
+    for (let i = 0; i < magnets.length; i++) {
+      const m = magnets[i];
+      m.L = m.kind === 'horseshoe' ? L * 1.15 : L;
+      m.ax = slots[i][0]; m.ay = slots[i][1]; m.ampX = ampX; m.ampY = ampY;
+      // point them roughly at each other across the card so the lines arc round it
+      m.ang0 = Math.atan2(H / 2 - m.ay, W / 2 - m.ax) + (i % 2 ? 0.5 : -0.5);
+    }
+    needleGrid();
+  }
+
+  function keepOut(m) {
+    const R = m.L * 1.15 + 6, x0 = R, x1 = Math.max(R, W - R), y0 = R, y1 = Math.max(R, H - R);
+    m.x = clamp(m.x, x0, x1); m.y = clamp(m.y, y0, y1);
+    if (ignoreCard) return;
+    const l = box.l - R, r = box.r + R, t = box.t - R, b = box.b + R;
+    if (m.x > l && m.x < r && m.y > t && m.y < b) {
+      // push out through the nearest card edge that still leaves the magnet on screen
+      const opts = [[l, m.y, m.x - l], [r, m.y, r - m.x], [m.x, t, m.y - t], [m.x, b, b - m.y]]
+        .filter(o => o[0] >= x0 && o[0] <= x1 && o[1] >= y0 && o[1] <= y1)
+        .sort((a, c) => a[2] - c[2]);
+      if (opts.length) { m.x = opts[0][0]; m.y = opts[0][1]; }
+    }
+  }
+
+  /* -- compass-needle grid ("iron filings") -- */
+  let NX = [], NY = [];
+  function needleGrid() {
+    const g = clamp(S * 0.042, 20, 34);
+    NX = []; NY = [];
+    for (let y = g / 2; y < H; y += g) {
+      for (let x = g / 2; x < W; x += g) {
+        if (!ignoreCard && x > box.l + 10 && x < box.r - 10 && y > box.t + 10 && y < box.b - 10) continue;   // hidden anyway
+        NX.push(x); NY.push(y);
+      }
+    }
+    needleLen = g * 0.4;
+  }
+  let needleLen = 10;
+
+  /* -- probe: the pointer when it is over the backdrop, a wanderer otherwise -- */
+  const probe = { x: 0, y: 0, a: 0, tx: 0, ty: 0, mode: 'auto', dwell: 0, hop: 0, from: null };
+  const ptr = { x: -1, y: -1, over: false, t: -1e9 };
+  function segHitsBox(x0, y0, x1, y1) {       // Liang-Barsky against the padded card
+    if (ignoreCard) return false;
+    let t0 = 0, t1 = 1;
+    const dx = x1 - x0, dy = y1 - y0;
+    const p = [-dx, dx, -dy, dy], q = [x0 - box.l, box.r - x0, y0 - box.t, box.b - y0];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+      const r = q[i] / p[i];
+      if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+      else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return true;
+  }
+  function inBox(x, y, pad) {
+    return !ignoreCard && x > box.l - pad && x < box.r + pad && y > box.t - pad && y < box.b + pad;
+  }
+  function pickProbeTarget() {
+    for (let tries = 0; tries < 30; tries++) {
+      const m = magnets[(Math.random() * magnets.length) | 0];
+      const a = Math.random() * Math.PI * 2, d = m.L * (1.3 + Math.random() * 1.6);
+      const x = m.x + Math.cos(a) * d, y = m.y + Math.sin(a) * d;
+      if (x < 16 || x > W - 16 || y < 16 || y > H - 16 || inBox(x, y, 12)) continue;
+      probe.tx = x; probe.ty = y;
+      probe.hop = segHitsBox(probe.x, probe.y, x, y) ? 1 : 0;
+      return;
+    }
+    probe.tx = probe.x; probe.ty = probe.y; probe.hop = 0;
+  }
+
+  /* -- interaction: drag a magnet, click to flip it -- */
+  let drag = null;
+  function hit(x, y) {
+    let best = null, bd = 1e9;
+    for (const m of magnets) {
+      const d = Math.hypot(x - m.x, y - m.y);
+      if (d < m.L * 1.25 + 8 && d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+  cvs.addEventListener('pointerdown', e => {
+    const m = hit(e.clientX, e.clientY);
+    if (!m) return;
+    e.preventDefault();
+    drag = { m: m, dx: m.x - e.clientX, dy: m.y - e.clientY, x0: e.clientX, y0: e.clientY, moved: false };
+    m.held = true;
+    cvs.style.cursor = 'grabbing';
+  });
+  // window, not the canvas: pointer capture can drop on a re-render in real browsers
+  window.addEventListener('pointermove', e => {
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = performance.now();
+    ptr.over = e.target === cvs;
+    if (drag) {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 5) drag.moved = true;
+      if (drag.moved) { drag.m.x = e.clientX + drag.dx; drag.m.y = e.clientY + drag.dy; keepOut(drag.m); }
+    } else if (ptr.over) {
+      cvs.style.cursor = hit(e.clientX, e.clientY) ? 'grab' : 'crosshair';
+    }
+  });
+  function endDrag() {
+    if (!drag) return;
+    const m = drag.m;
+    if (!drag.moved) { m.s = -m.s; m.flash = 1; }
+    else { m.ax = m.x; m.ay = m.y; m.ampX *= 0.4; m.ampY *= 0.4; m.ang0 = m.ang; m.p1 = m.p2 = m.p3 = 0; m.t0 = clock; }
+    m.held = false; drag = null;
+    cvs.style.cursor = 'crosshair';
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  document.documentElement.addEventListener('mouseleave', () => { ptr.over = false; });
+  window.addEventListener('blur', () => { ptr.over = false; endDrag(); });
+
+  /* -- card readout -- */
+  const elNeedle = document.getElementById('needle'), elMt = document.getElementById('mt');
+  const elGs = document.getElementById('gs'), elTick = document.getElementById('tick');
+  const legendW = () => elTick.parentNode.offsetWidth || 116;
+  let compass = -90, compassV = 0, lastText = 0, shownT = 0;
+  function fmt(v) { return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3); }
+  function readout(dt, now) {
+    field(probe.x, probe.y);
+    const b = Math.hypot(F[0], F[1]);
+    if (b > 1e-9) {
+      const target = Math.atan2(F[1], F[0]) * 180 / Math.PI;
+      const err = wrapPi((target - compass) * Math.PI / 180) * 180 / Math.PI;
+      compassV += (err * 70 - compassV * 7) * dt;             // a damped spring, so the needle swings and settles
+      compass += compassV * dt;
+    }
+    elNeedle.style.transform = 'rotate(' + (compass + 90).toFixed(1) + 'deg)';
+    shownT += (strength(b) - shownT) * Math.min(1, dt * 10);
+    elTick.style.transform = 'translateX(' + (shownT * legendW()).toFixed(1) + 'px)';
+    if (now - lastText > 110) {
+      lastText = now;
+      const mt = b * MT;
+      elMt.textContent = fmt(mt);
+      elGs.textContent = Math.round(mt * 10).toLocaleString('en-US') + ' G';
+    }
+  }
+
+  /* -- drawing -- */
+  const binPath = [[], []], flowPath = [null, null];
+  function buildPaths() {
+    for (let s = 0; s < 2; s++) { for (let k = 0; k < BINS; k++) binPath[s][k] = new Path2D(); flowPath[s] = new Path2D(); }
+    for (const ln of lines) {
+      const set = magnets[ln.mi].kind === 'coil' ? 1 : 0;
+      const fp = flowPath[set], bp = binPath[set];
+      fp.moveTo(LX[ln.a], LY[ln.a]);
+      let prevBin = -1;
+      for (let i = ln.a + 1; i < ln.b; i++) {
+        fp.lineTo(LX[i], LY[i]);
+        const bin = Math.min(BINS - 1, ((LT[i - 1] + LT[i]) * 0.5 * BINS) | 0);
+        if (bin !== prevBin) { bp[bin].moveTo(LX[i - 1], LY[i - 1]); prevBin = bin; }
+        bp[bin].lineTo(LX[i], LY[i]);
+      }
+    }
+  }
+  function drawNeedles() {
+    ctx.lineCap = 'round';
+    const groups = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    const h = needleLen / 2;
+    for (let i = 0; i < NX.length; i++) {
+      field(NX[i], NY[i]);
+      const b = Math.hypot(F[0], F[1]);
+      if (b < 1e-9) continue;
+      const ux = F[0] / b * h, uy = F[1] / b * h, g = Math.min(3, (strength(b) * 4) | 0);
+      groups[g].moveTo(NX[i] - ux, NY[i] - uy); groups[g].lineTo(NX[i] + ux, NY[i] + uy);
+    }
+    ctx.lineWidth = 1.1;
+    for (let g = 0; g < 4; g++) { ctx.strokeStyle = 'rgba(143,176,255,' + (0.07 + g * 0.075).toFixed(3) + ')'; ctx.stroke(groups[g]); }
+  }
+  function drawLines(clock) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (let s = 0; s < 2; s++) {
+      let k = 1;
+      if (s === 1) { const coil = magnets.find(m => m.kind === 'coil'); k = Math.min(1, Math.abs(coil.cur) * 1.3); }
+      if (k < 0.01) continue;
+      for (let b = 0; b < BINS; b++) {
+        ctx.strokeStyle = PLASMA[b];
+        ctx.globalAlpha = 0.10 * k; ctx.lineWidth = 4.5; ctx.stroke(binPath[s][b]);   // soft glow
+        ctx.globalAlpha = 0.62 * k; ctx.lineWidth = 1.25; ctx.stroke(binPath[s][b]);
+      }
+      ctx.setLineDash([1.5, 24]); ctx.lineDashOffset = -clock * 46;
+      ctx.strokeStyle = '#e4f3ff'; ctx.globalAlpha = 0.55 * k; ctx.lineWidth = 2.4;
+      ctx.stroke(flowPath[s]);
+      ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  function poleColor(sign) { return sign > 0 ? NORTH : SOUTH; }
+  function drawMagnet(m, hover) {
+    const L = m.L, T = L * 0.36;
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    if (m.flash > 0) {
+      ctx.strokeStyle = 'rgba(228,243,255,' + (m.flash * 0.7).toFixed(3) + ')'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, L * (1.3 + (1 - m.flash) * 1.6), 0, Math.PI * 2); ctx.stroke();
+    }
+    if (hover || m.held) {
+      ctx.strokeStyle = 'rgba(89,216,255,0.55)'; ctx.lineWidth = 1; ctx.setLineDash([4, 5]);
+      ctx.beginPath(); ctx.arc(0, 0, L * 1.25 + 6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.rotate(m.ang);
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 14;
+    const sgn = m.s * (m.kind === 'coil' ? Math.sign(m.cur) || 1 : 1);
+    if (m.kind === 'bar') {
+      ctx.fillStyle = poleColor(sgn); ctx.fillRect(0, -T, L, 2 * T);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = poleColor(-sgn); ctx.fillRect(-L, -T, L, 2 * T);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(-L, -T, 2 * L, T * 0.32);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-L, T * 0.7, 2 * L, T * 0.3);
+    } else if (m.kind === 'horseshoe') {
+      const tip = 0.55 * L, back = -0.3 * L, gap = 0.45 * L, th = 0.34 * L;
+      ctx.lineWidth = th; ctx.lineCap = 'butt';
+      ctx.strokeStyle = '#8f99ad';
+      ctx.beginPath(); ctx.moveTo(tip - th * 0.9, gap); ctx.lineTo(back, gap);
+      ctx.arc(back, 0, gap, Math.PI / 2, Math.PI * 1.5); ctx.lineTo(tip - th * 0.9, -gap); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = th * 0.25;
+      ctx.beginPath(); ctx.arc(back, 0, gap + th * 0.3, Math.PI * 0.6, Math.PI * 1.4); ctx.stroke();
+      ctx.fillStyle = poleColor(sgn); ctx.fillRect(tip - th * 0.95, gap - th / 2, th * 0.95, th);
+      ctx.fillStyle = poleColor(-sgn); ctx.fillRect(tip - th * 0.95, -gap - th / 2, th * 0.95, th);
+    } else {                                                 // coil: iron core, copper windings, live pole caps
+      const k = Math.min(1, Math.abs(m.cur));
+      ctx.fillStyle = '#3a4150'; ctx.fillRect(-L, -T * 0.7, 2 * L, T * 1.4);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#cf7f42'; ctx.lineWidth = Math.max(1.2, L * 0.07);
+      for (let u = -0.78 * L; u <= 0.78 * L; u += L * 0.13) {
+        ctx.beginPath(); ctx.moveTo(u - L * 0.05, -T); ctx.lineTo(u + L * 0.05, T); ctx.stroke();
+      }
+      ctx.globalAlpha = 0.35 + 0.65 * k;
+      ctx.fillStyle = poleColor(sgn); ctx.fillRect(L * 0.86, -T * 0.7, L * 0.14, T * 1.4);
+      ctx.fillStyle = poleColor(-sgn); ctx.fillRect(-L, -T * 0.7, L * 0.14, T * 1.4);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    // upright pole letters
+    const c = Math.cos(m.ang), s = Math.sin(m.ang);
+    let nu = L * 0.5, nv = 0, su = -L * 0.5, sv = 0;
+    if (m.kind === 'horseshoe') { nu = su = 0.36 * L; nv = 0.45 * L; sv = -0.45 * L; }
+    if (m.kind === 'coil') { nu = L * 1.22; su = -L * 1.22; }
+    const flip = m.s * (m.kind === 'coil' ? Math.sign(m.cur) || 1 : 1) > 0;
+    ctx.font = Math.max(9, Math.round(L * 0.34)) + "px 'Share Tech Mono', monospace";
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = m.kind === 'coil' ? 'rgba(238,244,255,' + (0.3 + 0.7 * Math.min(1, Math.abs(m.cur))).toFixed(2) + ')' : '#f4f7ff';
+    ctx.fillText(flip ? 'N' : 'S', m.x + c * nu - s * nv, m.y + s * nu + c * nv);
+    ctx.fillText(flip ? 'S' : 'N', m.x + c * su - s * sv, m.y + s * su + c * sv);
+  }
+  function drawProbe() {
+    if (probe.a < 0.02) return;
+    field(probe.x, probe.y);
+    const b = Math.hypot(F[0], F[1]);
+    ctx.save();
+    ctx.globalAlpha = probe.a;
+    ctx.translate(probe.x, probe.y);
+    ctx.strokeStyle = '#e4f3ff'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-15, 0); ctx.lineTo(-11, 0); ctx.moveTo(11, 0); ctx.lineTo(15, 0);
+    ctx.moveTo(0, -15); ctx.lineTo(0, -11); ctx.moveTo(0, 11); ctx.lineTo(0, 15);
+    ctx.stroke();
+    if (b > 1e-9) {                                      // B direction, length by strength
+      const ux = F[0] / b, uy = F[1] / b, len = 14 + 22 * strength(b);
+      ctx.strokeStyle = '#59d8ff'; ctx.fillStyle = '#59d8ff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ux * len, uy * len); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ux * (len + 6), uy * (len + 6));
+      ctx.lineTo(ux * len - uy * 3.5, uy * len + ux * 3.5);
+      ctx.lineTo(ux * len + uy * 3.5, uy * len - ux * 3.5);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* -- frame loop -- */
+  let clock = 0, last = -1, raf = 0;
+  function frame(now) {
+    if (last < 0) last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;   // first rAF stamp can predate init
+    clock += dt;
+
+    for (const m of magnets) {
+      if (!m.held) {
+        const tt = clock - (m.t0 || 0);
+        m.x = m.ax + m.ampX * Math.sin(m.w1 * tt * 6.283 + m.p1);
+        m.y = m.ay + m.ampY * Math.sin(m.w2 * tt * 6.283 + m.p2);
+        m.ang = m.ang0 + 0.55 * Math.sin(m.w3 * tt * 6.283 + m.p3);
+        keepOut(m);
+      }
+      m.flash = Math.max(0, m.flash - dt * 1.6);
+    }
+    poles(clock);
+    traceAll();
+    buildPaths();
+
+    // probe
+    const live = ptr.over && !drag && now - ptr.t < 4000;
+    if (live) {
+      probe.mode = 'ptr'; probe.x = ptr.x; probe.y = ptr.y; probe.a = Math.min(1, probe.a + dt * 6);
+    } else {
+      if (probe.mode === 'ptr') { probe.mode = 'auto'; probe.dwell = 1.2; probe.tx = probe.x; probe.ty = probe.y; probe.hop = 0; }
+      if (probe.hop) {                                    // fade out, jump past the card, fade back in
+        probe.a -= dt * 4;
+        if (probe.a <= 0) { probe.a = 0; probe.x = probe.tx; probe.y = probe.ty; probe.hop = 0; }
+      } else {
+        probe.a = Math.min(1, probe.a + dt * 4);
+        const dx = probe.tx - probe.x, dy = probe.ty - probe.y, d = Math.hypot(dx, dy);
+        if (d > 1) {
+          const v = Math.min(d, Math.max(40, d * 2.2) * dt);
+          probe.x += dx / d * v; probe.y += dy / d * v;
+        } else if ((probe.dwell -= dt) <= 0) {
+          pickProbeTarget(); probe.dwell = 1.3 + Math.random() * 1.2;
+        }
+      }
+    }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawNeedles();
+    drawLines(clock);
+    const hov = ptr.over && !drag ? hit(ptr.x, ptr.y) : null;
+    for (const m of magnets) drawMagnet(m, m === hov);
+    drawProbe();
+    readout(dt, now);
+    raf = requestAnimationFrame(frame);
+  }
+
+  layout();
+  for (const m of magnets) { m.x = m.ax; m.y = m.ay; m.ang = m.ang0; }
+  probe.x = probe.tx = magnets[0].ax + magnets[0].L * 2; probe.y = probe.ty = magnets[0].ay;
+  window.addEventListener('resize', layout);
+  // the web fonts change the card's height once they arrive; lay out again
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  raf = requestAnimationFrame(frame);
+  window.addEventListener('pagehide', () => cancelAnimationFrame(raf));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelAnimationFrame(raf);
+    else { last = -1; raf = requestAnimationFrame(frame); }
+  });
+})();
+</script>
+</body>
+</html>
