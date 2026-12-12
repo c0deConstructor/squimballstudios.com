@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shader Maker &mdash; Grow Shaders With No Code</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* palette, brand orb and display face are taken from the shaders project's own app.css */
+  :root {
+    --bg: #0b0b12;
+    --panel-bg: rgba(14, 14, 22, 0.94);
+    --border: rgba(255, 207, 92, 0.17);
+    --accent: #ffcf5c;
+    --accent2: #9b7bff;
+    --mint: #5ee6c9;
+    --rose: #ff6b9a;
+    --text: #e2e0f2;
+    --text-dim: #77758f;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Rajdhani', sans-serif;
+    --disp: 'Bricolage Grotesque', 'Rajdhani', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  html { background: var(--bg); }
+  body {
+    background: radial-gradient(ellipse at 50% 44%, rgba(155,123,255,0.07) 0%, var(--bg) 66%);
+    color: var(--text); font-family: var(--sans); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* -- Backdrop: a live shader (drawn small, scaled up), then a vignette -- */
+  #fx { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s ease; }
+  #fx.on { opacity: 1; }
+  #vig { position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 50%, rgba(5,5,10,0.6) 100%); }
+
+  /* -- Card -- */
+  .card {
+    position: relative; z-index: 2; width: min(640px, 90vw);
+    background: var(--panel-bg); border: 1px solid var(--border); border-top: 2px solid var(--accent);
+    box-shadow: 0 0 90px rgba(155,123,255,0.14); backdrop-filter: blur(6px);
+    padding: clamp(26px, 4.6vw, 48px) clamp(24px, 5vw, 56px) clamp(26px, 4vw, 44px);
+    text-align: center; animation: rise .6s cubic-bezier(.2,.7,.3,1) both;
+  }
+  .card::before { content: ''; position: absolute; top: -2px; left: 44px; width: 64px; height: 2px; background: var(--accent2); }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+
+  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .34em; color: var(--accent); text-transform: uppercase; margin-bottom: 18px; }
+  .tag b { color: var(--accent2); font-weight: 400; white-space: nowrap; }
+
+  /* Evolve strip: four live variations of the backdrop -- tap one and it breeds the next round */
+  .evo { max-width: 27em; margin: 0 auto 20px; font-family: var(--mono); }
+  .evo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 7px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--text-dim); }
+  .evo-head b { color: var(--accent); font-weight: 400; }
+  .evo-head .now { flex: 1; text-align: center; color: #fff; font-size: 12px; letter-spacing: .1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tiles { position: relative; height: 62px; }
+  #thumbs { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .tile {
+    position: relative; border: 1px solid rgba(255,255,255,0.16); background: transparent; cursor: pointer; padding: 0;
+    transition: border-color .2s, box-shadow .2s, transform .15s;
+  }
+  .tile:hover { border-color: rgba(255,207,92,0.7); }
+  .tile:active { transform: scale(.96); }
+  .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tile.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 22px rgba(255,207,92,0.5); }
+  .tile.fresh { animation: fresh .45s ease-out both; }
+  @keyframes fresh { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
+  /* the auto-pilot's "tap", so an idle visitor still sees how it works */
+  .tile::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #fff; opacity: 0; pointer-events: none; }
+  .tile.tap::after { animation: tap .6s ease-out; }
+  @keyframes tap { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(4.2); } }
+  .chips { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; min-height: 22px; }
+  .chip { font-size: 10px; letter-spacing: .1em; padding: 3px 8px; color: #d9d6f0; border: 1px solid rgba(155,123,255,0.35); background: rgba(155,123,255,0.07); white-space: nowrap; }
+  .chip b { color: var(--mint); font-weight: 400; margin-left: 5px; }
+  .nogl .tiles { height: 46px; }
+
+  h1 { margin-bottom: 18px; line-height: 1.06; }
+  /* the site's wordmark, with its brand orb */
+  h1 .brand {
+    display: inline-flex; align-items: center; gap: .28em;
+    font-family: var(--disp); font-weight: 800; letter-spacing: -0.02em; color: #f6f4ff;
+    font-size: clamp(32px, 6.6vw, 58px); text-shadow: 0 0 34px rgba(176,76,255,0.35);
+  }
+  h1 .orb {
+    width: .74em; height: .74em; border-radius: 50%; flex-shrink: 0;
+    background: radial-gradient(circle at 35% 30%, #fff3c4, #ffb347 30%, #b04cff 65%, #201040);
+    box-shadow: 0 0 22px rgba(176,76,255,0.55);
+    animation: orb 6s ease-in-out infinite;
+  }
+  @keyframes orb { 50% { box-shadow: 0 0 34px rgba(255,179,71,0.6); filter: hue-rotate(-24deg); } }
+  h1 .hl { display: block; font-family: var(--sans); font-weight: 700; font-size: clamp(24px, 4.7vw, 42px); color: var(--accent); letter-spacing: .01em; margin-top: .1em; }
+  .lead { font-size: clamp(15px, 2.4vw, 18px); font-weight: 300; line-height: 1.6; color: var(--text); max-width: 31em; margin: 0 auto 30px; text-wrap: pretty; }
+  .lead b { color: #fff; font-weight: 600; }
+
+  .cta {
+    display: inline-flex; align-items: baseline; gap: 12px; text-decoration: none;
+    border: 1px solid var(--accent); background: rgba(255,207,92,0.05);
+    padding: 16px 26px; position: relative; overflow: hidden;
+    transition: background .25s, box-shadow .25s, transform .15s;
+  }
+  .cta::before { content: ''; position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .3s ease; z-index: 0; }
+  .cta:hover { box-shadow: 0 0 30px rgba(255,207,92,0.42); }
+  .cta:hover::before { transform: scaleX(1); }
+  .cta:active { transform: translateY(1px); }
+  .cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .cta > * { position: relative; z-index: 1; transition: color .25s; }
+  .cta-label { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
+  .cta-url { font-family: var(--mono); font-size: clamp(13px, 2.55vw, 20px); letter-spacing: 0; color: #f6f4ff; font-weight: 700; }
+  .cta-arrow { font-size: clamp(17px, 3vw, 22px); color: var(--accent); transition: transform .25s, color .25s; }
+  .cta:hover .cta-label { color: #5a4310; }
+  .cta:hover .cta-url   { color: #1a1405; }
+  .cta:hover .cta-arrow { color: #1a1405; transform: translateX(5px); }
+
+  .foot { margin-top: 26px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; line-height: 1.7; color: var(--text-dim); text-wrap: balance; }
+  .foot span { color: var(--accent); }
+  .foot i { font-style: normal; color: #b9b6d3; }
+
+  @media (max-width: 560px) {
+    .cta { flex-direction: column; align-items: center; gap: 4px; padding: 14px 16px; }
+    .tag { letter-spacing: .22em; }
+    .evo-head .hint { display: none; }
+    .tiles { height: 52px; }
+    .grid { gap: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #fx { transition: none; }
+    h1 .orb, .tile.fresh, .tile.tap::after { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="vig"></div>
+
+<main class="card" id="card">
+  <div class="tag">// NO-CODE SHADER PLAYGROUND &nbsp;&middot;&nbsp; <b>Live site</b></div>
+  <div class="evo" id="evo">
+    <div class="evo-head"><span>Gen <b id="gen">01</b></span><span class="now" id="name" aria-live="polite">Molten Gold</span><span class="hint">tap one</span></div>
+    <div class="tiles">
+      <canvas id="thumbs" aria-hidden="true"></canvas>
+      <div class="grid" id="grid">
+        <button class="tile" type="button" aria-label="Breed from variation 1"></button>
+        <button class="tile" type="button" aria-label="Breed from variation 2"></button>
+        <button class="tile" type="button" aria-label="Breed from variation 3"></button>
+        <button class="tile" type="button" aria-label="Breed from variation 4"></button>
+      </div>
+    </div>
+    <div class="chips" id="chips" aria-hidden="true"></div>
+  </div>
+  <h1><span class="brand"><i class="orb"></i>Shader Maker</span><span class="hl">grow shaders, no code.</span></h1>
+  <p class="lead">Tap the variations you like and it <b>breeds new ones</b> from them &mdash; reaction-diffusion, fluid ink, raymarched glass and chrome, cinematic glow. Fine-tune with plain-English cards, peek at the real code, then <b>export it</b> for Shadertoy, three.js, Godot 4, Unity, plain GLSL, a web page, pictures or video.</p>
+  <a class="cta" href="https://shaders.squimballstudios.com" target="_blank" rel="noopener noreferrer">
+    <span class="cta-label">Open it at</span>
+    <span class="cta-url">shaders.squimballstudios.com</span>
+    <span class="cta-arrow">&rarr;</span>
+  </a>
+  <div class="foot"><i>Tap a tile above to evolve this page's backdrop</i><br>Opens in a new tab &nearr; &middot; a <span>Squimball Studios</span> project</div>
+</main>
+
+<script>
+'use strict';
+/* The backdrop is one fragment shader driven by a 16-number "recipe": domain warp,
+   a blend of four patterns (flowing noise, rings, stripes, cells), a cosine palette,
+   swirl and glow. The card shows four mutations of the current recipe, rendered live
+   by a second small context. Tap one (or wait: an auto-pilot taps for you) and the
+   backdrop morphs into it while the next four are bred from it -- a pocket version of
+   Shader Maker's Evolve mode. Everything here is written from scratch. */
+(function () {
+  const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TIME_SCALE = RM ? 0.35 : 1;                        // gentle mode, like the app's
+
+  const VERT = 'attribute vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }';
+  const FRAG = [
+    'precision highp float;',
+    'uniform vec2 uRes;',          // view size, px
+    'uniform vec2 uOff;',          // view origin in the canvas, px
+    'uniform float uTime;',
+    'uniform vec4 uP0;',           // warp, warp scale, speed, zoom
+    'uniform vec4 uP1;',           // pattern weights: flow, rings, stripes, cells
+    'uniform vec4 uP2;',           // palette phase rgb, contrast
+    'uniform vec4 uP3;',           // palette frequency, glow, swirl, brightness
+    'float hash21(vec2 p) {',
+    '  vec3 q = fract(vec3(p.xyx) * vec3(0.1239, 0.1471, 0.0937));',
+    '  q += dot(q, q.yzx + 19.19);',
+    '  return fract((q.x + q.y) * q.z);',
+    '}',
+    'float vnoise(vec2 p) {',
+    '  vec2 i = floor(p), f = fract(p);',
+    '  vec2 u = f * f * (3.0 - 2.0 * f);',
+    '  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0)), c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));',
+    '  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);',
+    '}',
+    'float fbm(vec2 p) {',
+    '  float s = 0.0, a = 0.5;',
+    '  for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; }',
+    '  return s;',
+    '}',
+    'float cells(vec2 p, float t) {',
+    '  vec2 i = floor(p), f = fract(p);',
+    '  float d = 8.0;',
+    '  for (int y = -1; y <= 1; y++) {',
+    '    for (int x = -1; x <= 1; x++) {',
+    '      vec2 g = vec2(float(x), float(y));',
+    '      vec2 o = vec2(hash21(i + g), hash21(i + g + 17.7));',
+    '      o = 0.5 + 0.42 * sin(t * 0.6 + 6.2831 * o);',
+    '      vec2 r = g + o - f;',
+    '      d = min(d, dot(r, r));',
+    '    }',
+    '  }',
+    '  return sqrt(max(d, 0.0));',                                            // guard: sqrt input kept >= 0 on purpose
+    '}',
+    'void main() {',
+    '  vec2 frag = gl_FragCoord.xy - uOff;',
+    '  vec2 uv = (frag - 0.5 * uRes) / max(uRes.y, 1.0);',                    // guard: floored divisor, a 0-px view would divide by zero
+    '  float t = uTime * uP0.z;',
+    '  uv *= uP0.w;',
+    '  float r = length(uv);',
+    '  float a = uP3.z * exp(-r * 1.4) + t * 0.04;',
+    '  float ca = cos(a), sa = sin(a);',
+    '  uv = mat2(ca, sa, -sa, ca) * uv;',
+    '  vec2 q = vec2(fbm(uv * uP0.y + vec2(0.0, t * 0.35)), fbm(uv * uP0.y + vec2(5.2, 1.3) - t * 0.3));',
+    '  vec2 w = uv + uP0.x * (q - 0.5) * 2.2;',
+    '  float fl = clamp(fbm(w * 2.2 + q * 1.6 + t * 0.15) * 1.45 - 0.18, 0.0, 1.0);',
+    '  float ri = 0.5 + 0.5 * sin(length(w) * 13.0 - t * 2.2 + fl * 3.0);',
+    '  float st = 0.5 + 0.5 * sin((w.x * 0.8 + w.y * 0.6) * 14.0 + t * 1.3 + fl * 5.0);',
+    '  float ce = 1.0 - clamp(cells(w * 3.2 + q, t), 0.0, 1.0);',
+    '  float wsum = max(dot(uP1, vec4(1.0)), 1e-4);',                         // guard: floored divisor for all-zero weights
+    '  float v = clamp(dot(uP1, vec4(fl, ri, st, ce)) / wsum, 0.0, 1.0);',
+    '  float c = pow(clamp(v, 0.0, 1.0), max(uP2.w, 0.05));',                 // guard: pow base clamped to [0,1], exponent kept > 0
+    '  vec3 col = 0.5 + 0.5 * cos(6.28318 * (uP3.x * c + uP2.xyz + t * 0.03));',
+    '  col *= 0.3 + 0.8 * c;',
+    '  float hot = c * c; hot *= hot; hot *= c * c;',                         // c^6 by hand: no pow() on this line at all
+    '  col += uP3.y * hot * vec3(1.0, 0.9, 0.75);',
+    '  vec2 vn = frag / max(uRes, vec2(1.0)) - 0.5;',                         // guard: floored divisor
+    '  col *= 1.0 - 0.9 * dot(vn, vn);',
+    '  col *= uP3.w;',
+    '  col += (hash21(frag + fract(uTime) * 91.0) - 0.5) / 255.0;',           // dither out the banding
+    '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+    '}',
+  ].join('\n');
+
+  /* -- a tiny renderer: one program, a full-screen triangle, any number of views -- */
+  function makeRenderer(canvas, alpha) {
+    const opts = { alpha: alpha, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'low-power' };
+    const gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
+    if (!gl) return null;
+    const sh = (type, src) => {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) { console.warn(gl.getShaderInfoLog(s)); return null; }
+      return s;
+    };
+    const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return null;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); return null; }
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = {};
+    ['uRes', 'uOff', 'uTime', 'uP0', 'uP1', 'uP2', 'uP3'].forEach(n => { U[n] = gl.getUniformLocation(prog, n); });
+    return {
+      gl: gl,
+      view(x, y, w, h, p, time, bright, zoom) {       // canvas px, origin bottom-left
+        gl.viewport(x, y, w, h);
+        gl.uniform2f(U.uRes, w, h); gl.uniform2f(U.uOff, x, y); gl.uniform1f(U.uTime, time);
+        gl.uniform4f(U.uP0, p[0], p[1], p[2], p[3] * zoom);
+        gl.uniform4f(U.uP1, p[4], p[5], p[6], p[7]);
+        gl.uniform4f(U.uP2, p[8], p[9], p[10], p[11]);
+        gl.uniform4f(U.uP3, p[12], p[13], p[14], p[15] * bright);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      },
+    };
+  }
+
+  /* -- recipes: 16 numbers, each with a sane range -- */
+  const RANGES = [[0.1, 1.4], [0.6, 2.6], [0.25, 1.0], [1.2, 3.2],
+                  [0, 1], [0, 1], [0, 1], [0, 1],
+                  [0, 1], [0, 1], [0, 1], [0.6, 2.0],
+                  [0.5, 1.5], [0, 0.55], [-3, 3], [0.88, 1.05]];
+  const STARTER = [0.85, 1.4, 0.55, 2.0, 0.85, 0.1, 0.25, 0.0, 0.02, 0.18, 0.42, 1.1, 0.9, 0.32, 1.2, 1.0];   // something molten
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += Math.random(); return (u - 2) * 1.2; };
+  function reflect(v, a, b) { const span = b - a; let x = (v - a) % (2 * span); if (x < 0) x += 2 * span; return a + (x > span ? 2 * span - x : x); }
+  function mutate(p, amt) {
+    const q = p.slice();
+    for (let i = 0; i < 16; i++) if (Math.random() < 0.6) q[i] = reflect(q[i] + gauss() * amt * (RANGES[i][1] - RANGES[i][0]), RANGES[i][0], RANGES[i][1]);
+    if (Math.random() < 0.55) { const k = 4 + ((Math.random() * 4) | 0); q[k] = clamp(q[k] + 0.45 + Math.random() * 0.4, 0, 1); }   // a bold move
+    if (q[4] + q[5] + q[6] + q[7] < 0.35) q[4 + ((Math.random() * 4) | 0)] = 0.7;                                                 // never blank
+    return q;
+  }
+  function dist(a, b) { let d = 0; for (let i = 0; i < 16; i++) { const s = (a[i] - b[i]) / (RANGES[i][1] - RANGES[i][0]); d += s * s; } return Math.sqrt(d); }
+  function breed(p) {                       // four children that differ from the parent and each other
+    const out = [], amts = [0.10, 0.15, 0.22, 0.34];
+    for (const amt of amts) {
+      let best = null, bd = -1;
+      for (let tries = 0; tries < 8; tries++) {
+        const c = mutate(p, amt);
+        let d = dist(c, p);
+        for (const o of out) d = Math.min(d, dist(c, o));
+        if (d > bd) { bd = d; best = c; }
+      }
+      out.push(best);
+    }
+    return out.sort(() => Math.random() - 0.5);
+  }
+
+  /* -- plain-English names, from the palette's hue and the strongest pattern -- */
+  function palette(p, c) {
+    return [0, 1, 2].map(k => 0.5 + 0.5 * Math.cos(6.28318 * (p[12] * c + p[8 + k])));
+  }
+  const HUES = ['Ruby', 'Coral', 'Amber', 'Gold', 'Lime', 'Jade', 'Mint', 'Teal', 'Cobalt', 'Indigo', 'Violet', 'Orchid', 'Rose'];
+  const PATS = [['Drift', 'Smoke', 'Tide', 'Nebula'], ['Ripples', 'Echoes', 'Halos', 'Rings'], ['Silk', 'Dunes', 'Veins', 'Currents'], ['Cells', 'Scales', 'Foam', 'Lattice']];
+  const PAT_CHIP = ['Flow', 'Rings', 'Stripes', 'Cells'];
+  function nameOf(p) {
+    const rgb = palette(p, 0.75), mx = Math.max.apply(null, rgb), mn = Math.min.apply(null, rgb);
+    let word;
+    if (mx - mn < 0.16) word = mx > 0.7 ? 'Ivory' : mx > 0.4 ? 'Silver' : 'Ash';
+    else {
+      let h;
+      const d = mx - mn;
+      if (mx === rgb[0]) h = ((rgb[1] - rgb[2]) / d + 6) % 6; else if (mx === rgb[1]) h = (rgb[2] - rgb[0]) / d + 2; else h = (rgb[0] - rgb[1]) / d + 4;
+      word = HUES[Math.round(h / 6 * HUES.length) % HUES.length];
+    }
+    const k = dominant(p), seed = Math.floor((p[0] + p[3] + p[14]) * 997) % 4;
+    return word + ' ' + PATS[k][(seed + 4) % 4];
+  }
+  function dominant(p) { let k = 0; for (let i = 1; i < 4; i++) if (p[4 + i] > p[4 + k]) k = i; return k; }
+
+  /* -- page wiring -- */
+  const fx = document.getElementById('fx'), thumbs = document.getElementById('thumbs');
+  const tiles = Array.from(document.querySelectorAll('.tile'));
+  const elGen = document.getElementById('gen'), elName = document.getElementById('name'), elChips = document.getElementById('chips');
+  let main = null, mini = null;
+  try { main = makeRenderer(fx, false); mini = main ? makeRenderer(thumbs, true) : null; } catch (e) { main = mini = null; }
+
+  let shown = STARTER.slice(), from = STARTER.slice(), target = STARTER.slice(), morph = 1;
+  let cands = breed(STARTER), gen = 1, lastPick = 0, lastUser = -1e9, clock = 0;
+
+  function setChips(p) {
+    const w = p[4] + p[5] + p[6] + p[7] || 1, k = dominant(p);
+    const pct = v => Math.round(clamp(v, 0, 1) * 100) + '%';
+    const chips = [['Warp', pct((p[0] - 0.1) / 1.3)], [PAT_CHIP[k], pct(p[4 + k] / w)], ['Glow', pct(p[13] / 0.55)], ['Swirl', (p[14] >= 0 ? '+' : '') + p[14].toFixed(1)]];
+    elChips.innerHTML = chips.map(c => '<span class="chip">' + c[0] + '<b>' + c[1] + '</b></span>').join('');
+  }
+  function freshTiles() {
+    tiles.forEach((t, i) => {
+      t.classList.remove('fresh', 'picked'); void t.offsetWidth; t.classList.add('fresh');
+      t.setAttribute('aria-label', 'Breed from variation ' + (i + 1) + ': ' + nameOf(cands[i]));
+      if (!main) t.style.background = cssGradient(cands[i]);
+    });
+  }
+  function choose(i, byUser) {
+    if (byUser) lastUser = clock;
+    lastPick = clock;
+    from = shown.slice(); target = cands[i].slice(); morph = 0;
+    gen++;
+    elGen.textContent = (gen < 10 ? '0' : '') + gen;
+    elName.textContent = nameOf(target);
+    setChips(target);
+    tiles.forEach((t, k) => t.classList.toggle('picked', k === i));
+    if (!byUser) { const t = tiles[i]; t.classList.remove('tap'); void t.offsetWidth; t.classList.add('tap'); }
+    setTimeout(() => { cands = breed(target); freshTiles(); }, 850);
+    if (!main) applyFallback(target);
+  }
+  tiles.forEach((t, i) => t.addEventListener('click', () => choose(i, true)));
+
+  /* -- no WebGL: CSS gradients from the same palettes, so the strip still works -- */
+  function rgbCss(c) { return 'rgb(' + c.map(v => Math.round(v * 255)).join(',') + ')'; }
+  function cssGradient(p) { return 'linear-gradient(135deg,' + [0.15, 0.45, 0.75, 1].map(c => rgbCss(palette(p, c))).join(',') + ')'; }
+  function applyFallback(p) {
+    document.body.style.background = 'radial-gradient(ellipse at 20% 30%,' + rgbCss(palette(p, 0.8)).replace('rgb', 'rgba').replace(')', ',0.35)') + ', transparent 60%),' +
+      'radial-gradient(ellipse at 80% 70%,' + rgbCss(palette(p, 0.4)).replace('rgb', 'rgba').replace(')', ',0.3)') + ', transparent 60%), #0b0b12';
+  }
+
+  /* -- sizing: backdrop drawn at a fraction of CSS px (it is soft anyway), adaptive -- */
+  let scale = 0.5, W = 0, H = 0;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  function sizeMain() {
+    W = innerWidth; H = innerHeight;
+    fx.width = Math.max(2, Math.round(W * scale)); fx.height = Math.max(2, Math.round(H * scale));
+  }
+  let tileBoxes = [];
+  function sizeThumbs() {
+    const r = thumbs.getBoundingClientRect(), wrap = thumbs.parentNode;
+    thumbs.width = Math.max(2, Math.round(wrap.offsetWidth * dpr)); thumbs.height = Math.max(2, Math.round(wrap.offsetHeight * dpr));
+    tileBoxes = tiles.map(t => [Math.round((t.offsetLeft + 1) * dpr), Math.round(1 * dpr), Math.round((t.offsetWidth - 2) * dpr), Math.round((t.offsetHeight - 2) * dpr)]);
+    return r;
+  }
+  function layout() { sizeMain(); if (mini) sizeThumbs(); }
+
+  /* -- frame loop -- */
+  let last = -1, raf = 0, slow = 0, fast = 0;
+  function frame(now) {
+    if (last < 0) last = now;
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;     // first rAF stamp can predate init
+    clock += dt;
+    const t = clock * TIME_SCALE + 40;
+
+    if (morph < 1) {
+      morph = Math.min(1, morph + dt / 1.8);
+      const e = morph * morph * (3 - 2 * morph);
+      for (let i = 0; i < 16; i++) shown[i] = from[i] + (target[i] - from[i]) * e;
+    }
+    // auto-pilot: pick one now and then when nobody is tapping
+    if (clock - lastPick > 6.5 && clock - lastUser > 12) {
+      const k = dominant(shown);
+      let i = (Math.random() * 4) | 0;
+      for (let n = 0; n < 4; n++) if (dominant(cands[(i + n) % 4]) !== k) { i = (i + n) % 4; break; }
+      choose(i, false);
+    }
+
+    if (main) {
+      main.view(0, 0, fx.width, fx.height, shown, t, 0.72, 1);
+      if (mini) {
+        const g = mini.gl;
+        g.disable(g.SCISSOR_TEST);
+        g.viewport(0, 0, thumbs.width, thumbs.height);
+        g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
+        g.enable(g.SCISSOR_TEST);
+        for (let i = 0; i < 4 && i < tileBoxes.length; i++) {
+          const b = tileBoxes[i];
+          g.scissor(b[0], b[1], b[2], b[3]);
+          mini.view(b[0], b[1], b[2], b[3], cands[i], t + i * 7, 1, 0.62);   // zoomed in: reads better at tile size
+        }
+      }
+      // adaptive resolution: back off on slow GPUs, sharpen again on fast ones
+      if (dt > 0.026) slow++; else slow = Math.max(0, slow - 1);
+      if (dt < 0.0175) fast++; else fast = 0;
+      if (slow > 40 && scale > 0.26) { scale *= 0.8; slow = 0; sizeMain(); }
+      else if (fast > 240 && scale < 0.62) { scale = Math.min(0.62, scale * 1.15); fast = 0; sizeMain(); }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  elName.textContent = nameOf(shown);
+  setChips(shown);
+  if (main) {
+    layout();
+    freshTiles();
+    // first frame drawn while the page is still hidden behind the card's rise; then fade the backdrop in
+    requestAnimationFrame(() => fx.classList.add('on'));
+    window.addEventListener('resize', layout);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);   // fonts move the tiles
+    fx.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); });
+    fx.addEventListener('webglcontextrestored', () => location.reload());
+  } else {
+    document.body.classList.add('nogl');
+    fx.style.display = 'none'; thumbs.style.display = 'none';
+    freshTiles(); applyFallback(shown);
+  }
+  raf = requestAnimationFrame(frame);
+  window.addEventListener('pagehide', () => cancelAnimationFrame(raf));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelAnimationFrame(raf);
+    else { last = -1; raf = requestAnimationFrame(frame); }
+  });
+})();
+</script>
+</body>
+</html>
