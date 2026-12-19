@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RattleLab &mdash; Sub-Bass Synth and Beat Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* palette and wordmark face are taken from RattleLab's own app.css (its default Neon theme) */
+  :root {
+    --bg: #05060b;
+    --panel-bg: rgba(11, 12, 22, 0.94);
+    --border: rgba(255, 43, 214, 0.20);
+    --accent: #ff2bd6;
+    --accent2: #22e6ff;
+    --text: #d9ddef;
+    --text-dim: #7d84a3;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Rajdhani', sans-serif;
+    --disp: 'Michroma', 'Rajdhani', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  html { background: var(--bg); }
+  body {
+    background: var(--bg);
+    color: var(--text); font-family: var(--sans); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* -- Backdrop: the stage (interactive), then a vignette -- */
+  #stage { position: fixed; inset: 0; z-index: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #vig { position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(2,2,6,0.6) 100%); }
+
+  /* -- Card -- */
+  .card {
+    position: relative; z-index: 2; width: min(640px, 90vw);
+    background: var(--panel-bg); border: 1px solid var(--border); border-top: 2px solid var(--accent);
+    box-shadow: 0 0 90px rgba(255,43,214,0.13); backdrop-filter: blur(4px);
+    padding: clamp(26px, 4.6vw, 48px) clamp(24px, 5vw, 56px) clamp(26px, 4vw, 44px);
+    text-align: center; animation: rise .6s cubic-bezier(.2,.7,.3,1) both;
+  }
+  .card::before { content: ''; position: absolute; top: -2px; left: 44px; width: 64px; height: 2px; background: var(--accent2); }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+
+  /* four screws hold the panel on; the top-right one is loose and buzzes at its own frequency */
+  .screw {
+    position: absolute; width: 10px; height: 10px; border-radius: 50%;
+    background: linear-gradient(90deg, transparent 44%, #05060b 44% 56%, transparent 56%), radial-gradient(circle at 36% 30%, #7179a0, #2a2f45 55%, #0b0c14);
+  }
+  .screw.tl { top: 10px; left: 10px; transform: rotate(24deg); }
+  .screw.bl { bottom: 10px; left: 10px; transform: rotate(-38deg); }
+  .screw.br { bottom: 10px; right: 10px; transform: rotate(67deg); }
+  .screw.tr { top: 10px; right: 10px; will-change: transform; }
+  .rat {
+    position: absolute; top: 9px; right: 27px; font-family: var(--mono); font-size: 9.5px; line-height: 12px; letter-spacing: .14em;
+    text-transform: uppercase; color: #ffb020; opacity: 0; transition: opacity .5s;
+  }
+  .rat.on { opacity: 1; transition-duration: .08s; }
+
+  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .34em; color: var(--accent); text-transform: uppercase; margin-bottom: 18px; }
+  .tag b { color: var(--accent2); font-weight: 400; white-space: nowrap; }
+
+  /* scope strip: what the subs in the backdrop are playing right now */
+  .rig { max-width: 27em; margin: 0 auto 20px; font-family: var(--mono); }
+  .r-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 10px; margin-bottom: 7px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); white-space: nowrap; }
+  .r-head .mo { text-align: left; color: var(--accent2); }
+  .r-head .hz { font-size: 21px; line-height: 22px; letter-spacing: .02em; color: #fff; min-width: 4.6em; }
+  .r-head .hz small { font-size: 10px; letter-spacing: .16em; color: var(--text-dim); margin-left: 5px; }
+  .r-head .wl { text-align: right; }
+  .r-head .wl b { color: #fff; font-weight: 400; }
+  #scope { display: block; width: 100%; height: 58px; border: 1px solid rgba(255,43,214,0.45); background: rgba(34,230,255,0.03); }
+  .steps { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; margin-top: 7px; }
+  .steps i { height: 7px; background: rgba(255,255,255,0.07); }
+  .steps i:nth-child(4n+1) { background: rgba(255,255,255,0.13); }
+  .steps i.b { background: rgba(255,43,214,0.42); }
+  .steps i.c { background: rgba(34,230,255,0.36); }
+  .steps i.on { background: #fff; }
+  .steps i.b.on { background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  .steps i.c.on { background: var(--accent2); box-shadow: 0 0 12px var(--accent2); }
+
+  h1 { margin-bottom: 18px; line-height: 1.06; }
+  h1 .brand {
+    display: block; font-family: var(--disp); font-weight: 400; text-transform: uppercase; letter-spacing: .12em; text-indent: .12em;
+    font-size: clamp(25px, 5.9vw, 45px); line-height: 1.2; color: #eef0fb;
+  }
+  h1 .brand span { color: var(--accent); text-shadow: 0 0 26px rgba(255,43,214,0.6); }
+  h1 .hl { display: block; font-weight: 700; font-size: clamp(24px, 4.7vw, 40px); color: var(--accent2); letter-spacing: .01em; margin-top: .12em; }
+  .lead { font-size: clamp(15px, 2.4vw, 18px); font-weight: 300; line-height: 1.6; color: var(--text); max-width: 31em; margin: 0 auto 30px; text-wrap: pretty; }
+  .lead b { color: #fff; font-weight: 600; }
+  /* press and hold: an endless dive, in the sound, on the stage and in the letters */
+  .dive {
+    appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0; cursor: pointer;
+    font: inherit; font-weight: 600; letter-spacing: inherit; color: #fff;
+    text-decoration: underline 2px var(--accent2); text-underline-offset: .2em;
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  .dive:hover { color: var(--accent2); }
+  .dive:focus-visible { outline: 2px solid var(--accent2); outline-offset: 3px; }
+  .dive.on {
+    color: transparent; text-decoration-color: var(--accent);
+    background: linear-gradient(180deg, var(--accent2), var(--accent) 50%, var(--accent2)) 0 0 / 100% 200%;
+    -webkit-background-clip: text; background-clip: text;
+    animation: sink .8s linear infinite;
+  }
+  @keyframes sink { to { background-position: 0 -200%; } }      /* -200% of (box - image) = one whole image downward */
+  @media (prefers-reduced-motion: reduce) { .dive.on { animation: none; } }
+
+  .cta {
+    display: inline-flex; align-items: baseline; gap: 12px; text-decoration: none;
+    border: 1px solid var(--accent); background: rgba(255,43,214,0.06);
+    padding: 16px 26px; position: relative; overflow: hidden;
+    transition: background .25s, box-shadow .25s, transform .15s;
+  }
+  .cta::before { content: ''; position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .3s ease; z-index: 0; }
+  .cta:hover { box-shadow: 0 0 30px rgba(255,43,214,0.45); }
+  .cta:hover::before { transform: scaleX(1); }
+  .cta:active { transform: translateY(1px); }
+  .cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .cta > * { position: relative; z-index: 1; transition: color .25s; }
+  .cta-label { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
+  .cta-url { font-family: var(--mono); font-size: clamp(13px, 2.55vw, 20px); letter-spacing: 0; color: #f3f4ff; font-weight: 700; }
+  .cta-arrow { font-size: clamp(17px, 3vw, 22px); color: var(--accent); transition: transform .25s, color .25s; }
+  .cta:hover .cta-label { color: #4a0339; }
+  .cta:hover .cta-url   { color: #16000f; }
+  .cta:hover .cta-arrow { color: #16000f; transform: translateX(5px); }
+
+  .foot { margin-top: 26px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; line-height: 1.7; color: var(--text-dim); text-wrap: balance; }
+  .foot span { color: var(--accent); }
+  .foot i { font-style: normal; color: #b4bad6; }
+
+  @media (max-width: 560px) {
+    .cta { flex-direction: column; align-items: center; gap: 4px; padding: 14px 16px; }
+    .tag { letter-spacing: .22em; }
+    #scope { height: 46px; }
+    .r-head { letter-spacing: .08em; gap: 6px; }
+    .r-head .hz { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="stage" aria-hidden="true"></canvas>
+<div id="vig"></div>
+
+<main class="card" id="card">
+  <i class="screw tl" aria-hidden="true"></i><i class="screw bl" aria-hidden="true"></i><i class="screw br" aria-hidden="true"></i>
+  <i class="screw tr" id="screw" aria-hidden="true"></i><span class="rat" id="rat" aria-hidden="true">rattle: 31 Hz</span>
+  <div class="tag">// SUB-BASS SYNTH &nbsp;&middot;&nbsp; <b>Live site</b></div>
+  <div class="rig" aria-hidden="true">
+    <div class="r-head">
+      <span class="mo" id="mo">Drop (808)</span>
+      <span class="hz"><span id="hz">43.7</span><small>Hz</small></span>
+      <span class="wl"><b id="note">F1</b> &middot; <b id="ft">26</b> ft wave</span>
+    </div>
+    <canvas id="scope"></canvas>
+    <div class="steps" id="steps"></div>
+  </div>
+  <h1><span class="brand">Rattle<span>Lab</span></span><span class="hl">bass you can feel.</span></h1>
+  <p class="lead">Design bass all the way down to <b>10 Hz</b>: 808 drops, tape stops and <button type="button" class="dive" id="dive" title="Press and hold to dive">Shepard dives</button> that seem to fall forever. Build a beat around it, test what your <b>subwoofer</b> can really play, hunt down whatever rattles, and watch a neon 3D sub pump with every note.</p>
+  <a class="cta" href="https://rattlelab.squimballstudios.com" target="_blank" rel="noopener noreferrer">
+    <span class="cta-label">Open it at</span>
+    <span class="cta-url">rattlelab.squimballstudios.com</span>
+    <span class="cta-arrow">&rarr;</span>
+  </a>
+  <div class="foot"><i>Sound on: hold a sub or the underlined&nbsp;dive&nbsp;&middot; drag a sub to bend&nbsp;it</i><br>Opens in a new tab &nearr; &middot; a <span>Squimball Studios</span> project</div>
+</main>
+
+<script>
+'use strict';
+/* Two subwoofers on a wet neon stage, one in each gutter, built from RattleLab's own
+   18-inch driver dimensions and projected in real perspective. A small conductor plays
+   them through RattleLab's pitch motions (808 drops, dives, stairs, tape stops, a Shepard
+   dive, the rattle finder) at 1/16 speed, slow enough to watch the cones move.
+   Each sub's signal goes into a history buffer, and the stage haze reads that history
+   back at distance / wave speed, so the pressure bands really leave the cones and the
+   two subs really interfere: squeezed air glows magenta, stretched air cyan. The same
+   bands push the dust. The card's scope, pitch, wavelength and step lights read off the
+   same voice, and the card's loose screw buzzes whenever the pitch passes 31 Hz.
+   The show itself is silent. Press a sub and that one plays out loud, built on the spot
+   with Web Audio: the left is an 808 drop, the right a wobble bass. Same pitch, same
+   envelope and same wobble as the cone you are holding. Hold the words "Shepard dives"
+   and both subs play one: octave-spaced tones all sinking together, each fading out at
+   the bottom as a new one fades in at the top. The stage draws those same tones as lines. */
+(function () {
+  const cvs = document.getElementById('stage');
+  const ctx = cvs.getContext('2d');
+  const card = document.getElementById('card');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TIME_SCALE = RM ? 0.4 : 1;
+  const TAU = Math.PI * 2;
+  const MAG = '255,43,214', CYAN = '34,230,255';
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  let W = 0, H = 0, S = 1;
+  let box = { l: 0, t: 0, r: 0, b: 0 };    // the card, padded (layout box, not the animated one)
+  let floorMode = true, horizon = 0;
+
+  /* ------------------------------------------------------------ voices */
+  const SLOW = 16;                          // real Hz -> cycles per second on screen
+  const RATE = 240;                         // history samples per second
+  const HN = 4096;                          // history length (about 17 s)
+  const LOOSE = 31;                         // the loose screw's resonance, Hz
+
+  /* pitch at time t of a note of length dur (shapes follow RattleLab's motion.js) */
+  const MOTION = {
+    drop:   (t, dur, base) => base * Math.pow(2, 2 * Math.exp(-t / 0.085)),
+    dive:   (t, dur) => 82 * Math.pow(2, -3.03 * clamp(t / dur, 0, 1)),
+    climb:  (t, dur) => 12 * Math.pow(2, 2.8 * clamp(t / dur, 0, 1)),
+    stairs: (t, dur) => 82 * Math.pow(2, -3.03 * Math.floor(clamp(t / dur, 0, 0.999) * 10) / 9),
+    siren:  (t) => 45 * Math.pow(2, 0.55 * Math.sin(TAU * 0.42 * t)),
+    tape:   (t, dur) => Math.max(4, 65 * Math.pow(clamp(1 - t / dur, 0, 1), 1.5)),
+    finder: (t, dur) => 22 + 22 * clamp(t / dur, 0, 1),
+    shep:   () => 45,
+  };
+  const F1 = 43.65, AB1 = 51.91, EB1 = 38.89, C1 = 32.7, BB1 = 58.27;
+  const STEP = 0.16;                        // seconds per 16th on screen
+  const PROGRAM = [
+    { name: 'Drop (808)',    bars: 2, mo: 'drop',   beat: true, hits: [[0, F1], [6, F1], [10, AB1], [16, F1], [22, EB1], [26, C1]] },
+    { name: 'Shepard Dive',  bars: 3, mo: 'shep',   beat: false },
+    { name: 'Drop (808)',    bars: 2, mo: 'drop',   beat: true, hits: [[0, F1], [3, F1], [8, BB1], [11, AB1], [16, F1], [19, F1], [24, EB1]] },
+    { name: 'Rattle finder', bars: 3, mo: 'finder', beat: false },
+    { name: 'Stair Dive',    bars: 2, mo: 'stairs', beat: true },
+    { name: 'Drop (808)',    bars: 2, mo: 'drop',   beat: true, hits: [[0, AB1], [6, F1], [12, EB1], [16, F1], [22, F1], [28, C1]] },
+    { name: 'Siren',         bars: 2, mo: 'siren',  beat: true },
+    { name: 'Tape Stop',     bars: 1, mo: 'tape',   beat: false },
+    { name: 'Climb',         bars: 2, mo: 'climb',  beat: true },
+    { name: 'Dive',          bars: 2, mo: 'dive',   beat: true },
+  ];
+
+  const NK = 5;                             // Shepard tones the cones follow, an octave apart
+  const SHEP_N = 133333;                    // one octave of the dive, in samples at 48 kHz: the length of the sound's loop
+  const SHEP_RATE = 48000 / SHEP_N;         // octaves per second, 0.36
+  function makeVoice() {
+    return { name: 'Drop (808)', mo: 'drop', t: 0, dur: 0.001, base: F1, amp: 0, hz: F1, ph: 0, h2: 0, h3: 0,
+      kp: new Float64Array(NK), kf: new Float64Array(NK), kw: new Float64Array(NK), kn: 0 };
+  }
+  function startNote(v, name, mo, dur, base) {
+    v.name = name; v.mo = mo; v.t = 0; v.dur = dur; v.base = base; v.kn = 0;
+    if (mo === 'shep') for (let k = 0; k < NK; k++) v.kp[k] = k * 1.7;
+    v.h2 = mo === 'siren' ? 0.35 : mo === 'stairs' ? 0.15 : 0.08;      // a little grit, different per motion
+    v.h3 = mo === 'stairs' ? 0.3 : mo === 'tape' ? 0.28 : 0.05;
+  }
+  const shape = (v, ph) => (Math.sin(ph) + v.h2 * Math.sin(2 * ph) + v.h3 * Math.sin(3 * ph)) / (1 + 0.6 * (v.h2 + v.h3));
+
+  /* advance a voice by dt; returns its signal, about -1..1 */
+  function stepVoice(v, dt) {
+    v.t += dt;
+    let target;
+    if (v.t > v.dur) target = 0;
+    else if (v.mo === 'drop') target = Math.exp(-v.t / 0.85);
+    else target = 0.92 * Math.min(1, (v.dur - v.t) / 0.25);
+    v.amp += (target - v.amp) * Math.min(1, dt * (target > v.amp ? 34 : 14));
+    if (v.mo === 'shep') return v.amp * shepard(v, v.t * SHEP_RATE, dt);
+    v.hz = MOTION[v.mo](Math.min(v.t, v.dur), v.dur, v.base);
+    v.ph += TAU * v.hz / SLOW * dt;
+    return v.amp * shape(v, v.ph);
+  }
+  /* an endless dive: x octaves fallen so far. Returns the mix of the tones and leaves the loudest one in v.hz */
+  function shepard(v, x, dt) {
+    const n = Math.floor(x), fr = x - n;
+    if (n !== v.kn) { for (let k = 0; k < NK - 1; k++) v.kp[k] = v.kp[k + 1]; v.kn = n; }   // each tone takes over the one below
+    let sum = 0, tot = 0, best = 0;
+    for (let k = 0; k < NK; k++) {
+      const oct = k - (NK - 1) / 2 + 0.5 - fr, f = 45 * Math.pow(2, oct), w = Math.exp(-oct * oct * 1.5);
+      v.kf[k] = f; v.kw[k] = w; v.kp[k] += TAU * f / SLOW * dt;
+      sum += w * Math.sin(v.kp[k]); tot += w;
+      if (w > v.kw[best]) best = k;
+    }
+    v.hz = v.kf[best];
+    return sum / tot * 1.35;
+  }
+  /* how hard the voice shakes the loose screw right now */
+  function resonance(v) {
+    const r = f => { const d = (f - LOOSE) / 1.5; return 1 / (1 + d * d); };
+    if (v.mo !== 'shep') return v.amp * r(v.hz);
+    let m = 0;
+    for (let k = 0; k < NK; k++) m = Math.max(m, v.kw[k] * r(v.kf[k]));
+    return v.amp * m;
+  }
+
+  /* ------------------------------------------------------------ conductor */
+  const band = makeVoice();
+  const seq = { p: 0, step: -1, acc: STEP, clap: 0, hat: 0, kick: 0 };
+  function nextStep() {
+    let prog = PROGRAM[seq.p];
+    if (++seq.step >= prog.bars * 16) { seq.step = 0; seq.p = (seq.p + 1) % PROGRAM.length; prog = PROGRAM[seq.p]; }
+    const st = seq.step;
+    if (prog.hits) {
+      const i = prog.hits.findIndex(h => h[0] === st);
+      if (i >= 0) {
+        const end = i + 1 < prog.hits.length ? prog.hits[i + 1][0] : prog.bars * 16;
+        startNote(band, prog.name, prog.mo, (end - st) * STEP * 0.94, prog.hits[i][1]);
+        seq.kick = 1; hitFloor(0, 1); hitFloor(1, 1);
+      }
+    } else if (st === 0) {
+      startNote(band, prog.name, prog.mo, prog.bars * 16 * STEP * 0.97, F1);
+      hitFloor(0, 0.8); hitFloor(1, 0.8);
+    }
+    if (prog.beat) {
+      if (st % 8 === 4) seq.clap = 1;
+      if (st % 4 === 2) seq.hat = 1;
+    }
+  }
+
+  /* ------------------------------------------------------------ subs */
+  // what each sub plays when pressed: root note, how far above it the note starts (octaves), how fast it falls (s)
+  const KIT = {
+    drop:   { label: '808 drop',    you: 'You: 808',    base: F1,    oct: 2,   tau: 0.085 },
+    wobble: { label: 'Wobble bass', you: 'You: wobble', base: 65.41, oct: 0.5, tau: 0.05 },   // C2, a fifth above, so both together make a chord
+  };
+  KIT.dive = { label: 'Shepard dive', you: 'You: dive' };   // held from the card's text, on both subs at once
+  const dive = { el: document.getElementById('dive'), held: false, level: 0, rt: 0, snd: null };
+  const WOB = 1 / (2 * STEP);               // wobble rate, Hz: eighth notes at the stage's tempo
+  const MIN_HOLD = 0.12;                    // even the quickest tap gets a whole note
+  // m = which way the sub faces (1: right, -1: left); s = px per meter
+  const subs = [1, -1].map(m => ({
+    m: m, x: 0, y: 0, s: 200, holo: null, v: makeVoice(), own: false, held: false, bend: 0, rt: 0, snd: null,
+    kit: m > 0 ? KIT.drop : KIT.wobble, play: null,     // its own sound, and what it is playing now
+    hist: new Float32Array(HN), sig: 0, ex: 0, led: 0, A: new Float32Array(2),
+  }));
+  let head = 0;                             // newest history slot, shared by both subs
+  const ripples = [];
+  function hitFloor(i, a) {
+    if (!floorMode || subs[i].own) return;
+    ripples.push({ sub: subs[i], t: 0, a: a });
+    if (ripples.length > 14) ripples.shift();
+  }
+  const voiceOf = sub => sub.own ? sub.v : band;
+  const wobble = sub => 0.5 + 0.5 * Math.sin(TAU * WOB * sub.rt);      // 0 filter shut, 1 wide open
+
+  function simStep(dt) {
+    seq.acc += dt;
+    while (seq.acc >= STEP) { seq.acc -= STEP; nextStep(); }
+    seq.clap *= Math.exp(-dt * 9); seq.hat *= Math.exp(-dt * 16); seq.kick *= Math.exp(-dt * 7);
+    const main = stepVoice(band, dt);
+    dive.rt += dt / TIME_SCALE;
+    dive.level += ((dive.held ? 1 : 0) - dive.level) * Math.min(1, dt * (dive.held ? 6 : 2.6));
+    head = (head + 1) % HN;
+    for (const sub of subs) {
+      let y = main;
+      if (sub.own) {
+        const v = sub.v, kit = sub.play, on = sub.held || sub.rt < MIN_HOLD;
+        sub.rt += dt / TIME_SCALE;                             // real seconds, to stay with the sound
+        v.amp += ((on ? 1 : 0) - v.amp) * Math.min(1, dt * (on ? 30 : 2.6));
+        if (kit === KIT.dive) y = v.amp * 1.15 * shepard(v, sub.rt * SHEP_RATE, dt);
+        else {
+          const goal = kit.base * Math.pow(2, sub.bend + kit.oct * Math.exp(-sub.rt / kit.tau));
+          if (kit === KIT.wobble) { const b = wobble(sub); v.h2 = 0.1 + 0.55 * b; v.h3 = 0.04 + 0.42 * b; }   // the filter opening and closing
+          v.hz += (goal - v.hz) * Math.min(1, dt * 26);
+          v.ph += TAU * v.hz / SLOW * dt;
+          y = v.amp * 1.12 * shape(v, v.ph);
+        }
+        if (!on && v.amp < 0.03) sub.own = false;      // hand the sub back to the band
+      }
+      sub.sig += (y - sub.sig) * Math.min(1, dt * 70);       // smooths the hand-over, never a jump
+      sub.hist[head] = sub.sig;
+      const hz = voiceOf(sub).hz, amp = voiceOf(sub).amp;
+      sub.ex = sub.sig * clamp(Math.sqrt(40 / Math.max(hz, 1)), 0.5, 1.45);   // lower notes need more travel
+      const dim = sub.own && sub.play === KIT.wobble && !RM ? 0.65 + 0.35 * wobble(sub) : 1;
+      sub.led += (clamp(amp, 0, 1) * dim - sub.led) * Math.min(1, dt * 9);
+    }
+  }
+
+  /* ------------------------------------------------------------ layout */
+  function layout() {
+    W = innerWidth; H = innerHeight; S = Math.min(W, H);
+    cvs.width = Math.floor(W * dpr); cvs.height = Math.floor(H * dpr);
+    cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+    const cw = card.offsetWidth, ch = card.offsetHeight;   // offsetWidth/Height: unaffected by the rise animation
+    const cl = (W - cw) / 2, ct = (H - ch) / 2, pad = 12;
+    box = { l: cl - pad, t: ct - pad, r: cl + cw + pad, b: ct + ch + pad };
+    const side = Math.max(0, Math.min(box.l, W - box.r)), bandH = Math.max(0, Math.min(box.t, H - box.b));
+    const a = subs[0], b = subs[1];
+    floorMode = side >= 96 && side >= bandH * 0.8;
+    if (floorMode) {                                       // a sub on the floor of each side gutter, scope above it
+      const s = Math.min(side * 0.88, H * 0.62, 640), y = H * 0.62;
+      a.x = box.l * 0.5; b.x = W - box.l * 0.5;
+      for (const sub of subs) {
+        sub.s = s; sub.y = y;
+        sub.holo = { x: sub.x, y: y - s * 0.62, w: s * 0.74, h: s * 0.31, beam: true };
+      }
+      horizon = y - s * 0.14;
+    } else {                                               // portrait: one above the card, one below it
+      const fit = bandH >= 56, h = fit ? bandH : Math.max(56, H * 0.1);
+      const s = Math.min(h * 1.12, W * 0.4, 420);
+      a.x = Math.max(s * 0.56, W * 0.25); b.x = W - a.x;
+      a.y = fit ? box.t * 0.5 : h * 0.55; b.y = H - a.y;
+      for (const sub of subs) {
+        sub.s = s;
+        const hw = Math.min(W * 0.42, s * 1.5), hh = Math.min(h * 0.5, hw * 0.42);
+        sub.holo = { x: sub.m > 0 ? Math.min(W * 0.71, W - hw / 2 - 12) : Math.max(W * 0.29, hw / 2 + 12), y: sub.y, w: hw, h: hh, beam: false };
+      }
+      horizon = H * 2;
+    }
+    hazeLayout(); bgLayout(); dustLayout(); scopeLayout();
+  }
+
+  /* ------------------------------------------------------------ haze: pressure made visible */
+  const CELL = 6, DSTEP = 3;
+  const hz = document.createElement('canvas'), hctx = hz.getContext('2d');
+  let GW = 0, GH = 0, img = null, px = null, dens = null, D0 = null, D1 = null, waveC = 400, DN = 0;
+  const LUT = new Uint32Array(513);         // -1..1 -> RGBA (little-endian), cyan below zero, magenta above
+  for (let i = 0; i <= 512; i++) {
+    const p = (i - 256) / 256, q = Math.abs(p), al = Math.round(255 * Math.min(0.62, 0.78 * Math.pow(q, 1.25)));
+    LUT[i] = p > 0 ? (al << 24 | 214 << 16 | (30 + 60 * q) << 8 | 255) >>> 0 : (al << 24 | 235 << 16 | 190 << 8 | 24) >>> 0;
+  }
+  function hazeLayout() {
+    GW = Math.ceil(W / CELL) + 1; GH = Math.ceil(H / CELL) + 1;
+    hz.width = GW; hz.height = GH;
+    img = hctx.createImageData(GW, GH); px = new Uint32Array(img.data.buffer);
+    dens = new Float32Array(GW * GH); D0 = new Uint16Array(GW * GH); D1 = new Uint16Array(GW * GH);
+    waveC = clamp(S * 0.55, 190, 540);
+    DN = Math.ceil(Math.hypot(W, H) / DSTEP) + 2;
+    for (const sub of subs) sub.A = new Float32Array(DN);
+    // stage smoke: three octaves of value noise, stretched sideways, thinner toward the top
+    const N = 64, lat = new Float32Array(N * N);
+    let sd = 7;
+    for (let i = 0; i < lat.length; i++) { sd = (sd * 16807) % 2147483647; lat[i] = sd / 2147483647; }
+    const noise = (x, y) => {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      let u = x - xi, v = y - yi; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+      const at = (i, j) => lat[((j % N + N) % N) * N + (i % N + N) % N];
+      return lerp(lerp(at(xi, yi), at(xi + 1, yi), u), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v);
+    };
+    for (let j = 0, o = 0; j < GH; j++) for (let i = 0; i < GW; i++, o++) {
+      const x = i * CELL, y = j * CELL, k = 1 / (S * 0.34);
+      const n = noise(x * k * 0.7, y * k * 1.5) * 0.55 + noise(x * k * 1.7 + 9, y * k * 3.2) * 0.3 + noise(x * k * 4 + 3, y * k * 7) * 0.15;
+      dens[o] = clamp((n - 0.2) * 1.3 + 0.2, 0.34, 1) * (floorMode ? 0.5 + 0.5 * Math.min(1, y / (H * 0.6)) : 0.95);
+      D0[o] = Math.min(DN - 1, Math.hypot(x - subs[0].x, y - subs[0].y) / DSTEP);
+      D1[o] = Math.min(DN - 1, Math.hypot(x - subs[1].x, y - subs[1].y) / DSTEP);
+    }
+  }
+  function drawHaze() {
+    for (const sub of subs) {                              // pressure against distance: the signal, delayed and fading
+      const A = sub.A, near = sub.s * 0.9, perStep = DSTEP / waveC * RATE;
+      for (let k = 0; k < DN; k++) {
+        const back = Math.min(HN - 3, k * perStep), n = Math.floor(back), fr = back - n;
+        const y0 = sub.hist[(head - n + HN) % HN], y1 = sub.hist[(head - n - 1 + HN) % HN];
+        A[k] = (y0 + (y1 - y0) * fr) / Math.sqrt(1 + k * DSTEP / near);
+      }
+    }
+    const A0 = subs[0].A, A1 = subs[1].A, n = GW * GH;
+    for (let i = 0; i < n; i++) {
+      const p = (A0[D0[i]] + A1[D1[i]]) * dens[i];
+      px[i] = LUT[p >= 1 ? 512 : p <= -1 ? 0 : (p * 256 + 256) | 0];
+    }
+    hctx.putImageData(img, 0, 0);                          // write-only, so nothing is ever read back from the GPU
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(hz, -CELL / 2, -CELL / 2, GW * CELL, GH * CELL);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /* ------------------------------------------------------------ static stage */
+  const bg = document.createElement('canvas');
+  function bgLayout() {
+    bg.width = Math.max(1, Math.floor(W / 2)); bg.height = Math.max(1, Math.floor(H / 2));
+    const g = bg.getContext('2d');
+    g.scale(bg.width / W, bg.height / H);
+    g.fillStyle = '#05060b'; g.fillRect(0, 0, W, H);
+    const glow = (x, y, r, c, a) => {
+      const q = g.createRadialGradient(x, y, 0, x, y, r);
+      q.addColorStop(0, 'rgba(' + c + ',' + a + ')'); q.addColorStop(1, 'rgba(' + c + ',0)');
+      g.fillStyle = q; g.fillRect(0, 0, W, H);
+    };
+    for (const sub of subs) {
+      glow(sub.x, sub.y, sub.s * 1.5, sub.m > 0 ? '120,30,130' : '24,84,120', 0.32);
+      glow(sub.x - sub.m * sub.s * 0.5, sub.y - sub.s * 0.6, sub.s * 1.2, sub.m > 0 ? '30,70,120' : '96,26,110', 0.22);
+    }
+    if (!floorMode) return;
+    let q = g.createLinearGradient(0, horizon, 0, H);       // wet floor
+    q.addColorStop(0, '#0b1a24'); q.addColorStop(0.12, '#0a0b16'); q.addColorStop(1, '#06050c');
+    g.fillStyle = q; g.fillRect(0, horizon, W, H - horizon);
+    for (const sub of subs) glow(sub.x, sub.y + sub.s * 0.42, sub.s * 0.8, MAG, 0.10);
+  }
+  function drawTube() {                                     // the light tube along the back of the floor
+    ctx.globalCompositeOperation = 'lighter';
+    for (const l of [[16, 0.05], [7, 0.10], [2, 0.75]]) {
+      ctx.fillStyle = 'rgba(' + CYAN + ',' + l[1] + ')'; ctx.fillRect(0, horizon - l[0] / 2, W, l[0]);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /* ------------------------------------------------------------ neon range: the live spectrum, scrolling back */
+  const BINS = 44, ROWS = 8;
+  const rows = Array.from({ length: ROWS + 1 }, () => new Float32Array(BINS));
+  let rowT = 0;
+  const binF = b => 10 * Math.pow(2, b / (BINS - 1) * 9.6);   // 10 Hz to about 8 kHz
+  function pushRow() {
+    const r = rows.pop(); rows.unshift(r);
+    const bump = (b, f, w) => { const o = Math.log2(binF(b) / f) / w; return Math.exp(-o * o); };
+    for (let b = 0; b < BINS; b++) {
+      let v = 0.05 + 0.05 * Math.random();
+      for (const sub of subs) {
+        const c = voiceOf(sub);
+        if (c.mo === 'shep') for (let k = 0; k < NK; k++) v += 0.42 * c.amp * c.kw[k] * bump(b, c.kf[k], 0.32);
+        else v += c.amp * (0.46 * bump(b, c.hz, 0.42) + 0.2 * bump(b, c.hz * 2, 0.3) + 0.13 * bump(b, c.hz * 3, 0.25));
+      }
+      v += seq.clap * (0.5 + 0.4 * Math.random()) * bump(b, 1500, 1.1) + seq.hat * (0.3 + 0.4 * Math.random()) * bump(b, 6500, 0.7);
+      r[b] = Math.min(1.15, v);
+    }
+  }
+  function drawRange() {
+    const maxH = subs[0].s * 0.42, fr = clamp(rowT / 0.11, 0, 1), half = W / 2;
+    ctx.lineJoin = 'round';
+    for (let k = ROWS - 1; k >= 0; k--) {
+      const depth = (k + fr) / ROWS, base = horizon - depth * maxH * 0.34, amp = maxH * (1 - depth * 0.45);
+      const path = new Path2D();
+      // low notes at the outer edges and highs toward the middle, mirrored, so both gutters get the bass
+      for (let sgn = -1; sgn <= 1; sgn += 2) {
+        for (let i = 0; i < BINS; i++) {
+          const b = sgn < 0 ? i : BINS - 1 - i, x = half + sgn * half * (1.04 - b / (BINS - 1) * 1.04);
+          const y = base - rows[k][b] * amp;
+          if (sgn < 0 && i === 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+      }
+      const fill = new Path2D(path);
+      fill.lineTo(W + 40, horizon); fill.lineTo(-40, horizon); fill.closePath();
+      ctx.fillStyle = 'rgba(6,7,14,0.62)'; ctx.fill(fill);
+      const a = (1 - depth) * (k === 0 ? fr : 1);
+      ctx.strokeStyle = 'rgba(' + Math.round(lerp(34, 190, depth)) + ',' + Math.round(lerp(230, 110, depth)) + ',255,' + (0.62 * a).toFixed(3) + ')';
+      ctx.lineWidth = lerp(1.5, 0.8, depth); ctx.stroke(path);
+    }
+  }
+
+  /* ------------------------------------------------------------ the sub, in perspective */
+  // dimensions in meters, from RattleLab's subwoofer.js (18-inch reference)
+  const BX = 0.31, BY = 0.32, BD = 0.56, PW = 0.13, FLOOR = -0.335;
+  const YAW = 0.5, PITCH = 0.055, CAM = 2.7;
+  const cy = Math.cos(YAW), sy = Math.sin(YAW), cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+  let PX = 0, PY = 0, flip = false;
+  function proj(sub, x, y, z) {
+    if (flip) y = 2 * FLOOR - y;                            // mirror image in the wet floor
+    x += 0.065;                                             // center the box + port, not just the driver
+    const X = x * cy + z * sy, Z0 = z * cy - x * sy, Y = y * cp - Z0 * sp, Z = y * sp + Z0 * cp;
+    const k = CAM / (CAM - Z) * sub.s;
+    PX = sub.x + sub.m * X * k; PY = sub.y - Y * k;
+  }
+  function quad(sub, pts) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) { proj(sub, pts[i][0], pts[i][1], pts[i][2]); if (i) ctx.lineTo(PX, PY); else ctx.moveTo(PX, PY); }
+    ctx.closePath();
+  }
+  const NC = 40, CT = [], ST = [];
+  for (let i = 0; i < NC; i++) { CT.push(Math.cos(i / NC * TAU)); ST.push(Math.sin(i / NC * TAU)); }
+  function ring(sub, r, z) {
+    ctx.beginPath();
+    for (let i = 0; i < NC; i++) { proj(sub, r * CT[i], r * ST[i], z); if (i) ctx.lineTo(PX, PY); else ctx.moveTo(PX, PY); }
+    ctx.closePath();
+  }
+  function neon(rgb, a, w) {                                // a glowing stroke of the current path
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + (a * 0.10).toFixed(3) + ')'; ctx.lineWidth = w * 8; ctx.stroke();
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + (a * 0.22).toFixed(3) + ')'; ctx.lineWidth = w * 3.6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')'; ctx.lineWidth = w * 1.5; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,235,252,' + (a * 0.75).toFixed(3) + ')'; ctx.lineWidth = w * 0.55; ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const coneZ = r => 0.01 - 0.1 * Math.pow(clamp((0.17 - r) / 0.098, 0, 1), 0.9);
+
+  function drawSub(sub, hover) {
+    const s = sub.s, lw = Math.max(1, s * 0.006), ex = clamp(sub.ex, -1.5, 1.5) * 0.034, led = 0.5 + 0.5 * sub.led;
+    const xl = -BX - PW;
+    ctx.lineJoin = 'round';
+    const lin = (a, b, stops) => {
+      proj(sub, a[0], a[1], a[2]); const x0 = PX, y0 = PY; proj(sub, b[0], b[1], b[2]);
+      const g = ctx.createLinearGradient(x0, y0, PX, PY);
+      for (const q of stops) g.addColorStop(q[0], q[1]);
+      return g;
+    };
+    if (!flip) {                                            // contact shadow
+      proj(sub, -0.06, FLOOR, -0.25);
+      ctx.save(); ctx.translate(PX, PY); ctx.scale(1, 0.2);
+      const g = ctx.createRadialGradient(0, 0, s * 0.1, 0, 0, s * 0.62);
+      g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(-s, -s, 2 * s, 2 * s); ctx.restore();
+    }
+    // cabinet
+    quad(sub, [[xl, BY, 0], [xl, BY, -BD], [xl, -BY, -BD], [xl, -BY, 0]]);
+    ctx.fillStyle = lin([xl, 0, 0], [xl, 0, -BD], [[0, '#141a2a'], [0.35, '#0c0f1a'], [1, '#05070d']]); ctx.fill();
+    ctx.strokeStyle = 'rgba(' + CYAN + ',0.28)'; ctx.lineWidth = lw; ctx.stroke();
+    // no lid: eye level (CAM * tan PITCH, 0.15 m) is below the top of the box (BY, 0.32 m), so its top faces away from us
+    quad(sub, [[-BX, BY, 0], [BX, BY, 0], [BX, -BY, 0], [-BX, -BY, 0]]);
+    ctx.fillStyle = lin([0, BY, 0], [0, -BY, 0], [[0, '#1d1730'], [0.5, '#120f1f'], [1, '#090912']]); ctx.fill();
+    ctx.strokeStyle = 'rgba(' + MAG + ',' + (0.28 + 0.3 * sub.led).toFixed(3) + ')'; ctx.lineWidth = lw; ctx.stroke();
+    // slot port, lit from inside; the light breathes with the air moving through it
+    quad(sub, [[xl, BY, 0], [-BX, BY, 0], [-BX, -BY, 0], [xl, -BY, 0]]);   // butts up to the baffle: any gap shows the stage through it
+    ctx.fillStyle = lin([0, BY, 0], [0, -BY, 0], [[0, '#141b2b'], [1, '#080b13']]); ctx.fill();
+    ctx.strokeStyle = 'rgba(' + CYAN + ',0.3)'; ctx.lineWidth = lw; ctx.stroke();
+    const px0 = -BX - PW / 2 - 0.026, px1 = px0 + 0.052, pl = 0.55 + 0.3 * sub.led + 0.15 * clamp(sub.sig, -1, 1);
+    quad(sub, [[px0, 0.25, 0], [px1, 0.25, 0], [px1, -0.25, 0], [px0, -0.25, 0]]);
+    ctx.fillStyle = 'rgba(40,170,190,' + (0.75 * pl).toFixed(3) + ')'; ctx.fill();
+    neon(CYAN, 0.5 * pl, lw * 0.9);
+
+    // driver: frame, bolts, LED ring
+    ring(sub, 0.24, 0.006); ctx.fillStyle = '#0a0b13'; ctx.fill();
+    ctx.strokeStyle = 'rgba(160,170,210,0.28)'; ctx.lineWidth = lw; ctx.stroke();
+    if (!flip && s > 130) {
+      ctx.fillStyle = '#5a6080';
+      for (let i = 0; i < 8; i++) {
+        const a = (i + 0.5) / 8 * TAU;
+        proj(sub, 0.2255 * Math.cos(a), 0.2255 * Math.sin(a), 0.012);
+        ctx.beginPath(); ctx.arc(PX, PY, s * 0.0068, 0, TAU); ctx.fill();
+      }
+    }
+    ring(sub, 0.2072, 0.012); ctx.fillStyle = '#08080f'; ctx.fill();
+    neon(MAG, led, lw * 1.15);
+
+    // surround: its outer edge is fixed, the inner edge rides the cone, the roll sits between
+    ring(sub, 0.187, 0.03 + ex * 0.5); ctx.strokeStyle = '#1b1a2a'; ctx.lineWidth = s * 0.026; ctx.stroke();
+    ring(sub, 0.189, 0.036 + ex * 0.5); ctx.strokeStyle = 'rgba(' + MAG + ',' + (0.16 + 0.22 * sub.led).toFixed(3) + ')'; ctx.lineWidth = s * 0.006; ctx.stroke();
+
+    // cone, lit by the ring: outer edge bright, throat dark
+    proj(sub, 0, 0, coneZ(0.08) + ex); const gx = PX, gy = PY;
+    ring(sub, 0.172, coneZ(0.17) + ex);
+    let g = ctx.createRadialGradient(gx, gy, s * 0.05, sub.x + (gx - sub.x) * 0.6, gy, s * 0.185);
+    const lit = 0.45 + 0.55 * sub.led;
+    g.addColorStop(0, '#0a0912'); g.addColorStop(0.55, 'rgb(' + Math.round(40 * lit + 8) + ',' + Math.round(16 * lit + 8) + ',' + Math.round(48 * lit + 12) + ')');
+    g.addColorStop(1, 'rgb(' + Math.round(132 * lit + 10) + ',' + Math.round(30 * lit + 8) + ',' + Math.round(122 * lit + 14) + ')');
+    ctx.fillStyle = g; ctx.fill();
+    if (!flip) {
+      for (let i = 0; i < 4; i++) {
+        const r = 0.153 - i * 0.02;
+        ring(sub, r, coneZ(r) + ex); ctx.strokeStyle = 'rgba(255,190,245,' + (0.13 - i * 0.022).toFixed(3) + ')'; ctx.lineWidth = lw * 0.8; ctx.stroke();
+      }
+    }
+    // dust cap: a stack of discs up the dome
+    const z0 = coneZ(0.084) + ex, n = flip ? 2 : 7;
+    for (let i = 0; i < n; i++) {
+      const u = i / n * Math.PI / 2, k = i / (n - 1);
+      ring(sub, 0.084 * Math.cos(u), z0 + 0.04 * Math.sin(u));
+      ctx.fillStyle = 'rgb(' + Math.round(lerp(20, 66, k)) + ',' + Math.round(lerp(20, 62, k)) + ',' + Math.round(lerp(32, 92, k)) + ')'; ctx.fill();
+    }
+    if (!flip) {
+      proj(sub, 0.024, 0.03, z0 + 0.038);                   // two small highlights, from the ring and the tube
+      g = ctx.createRadialGradient(PX, PY, 0, PX, PY, s * 0.034);
+      g.addColorStop(0, 'rgba(255,200,246,0.85)'); g.addColorStop(1, 'rgba(255,43,214,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(PX, PY, s * 0.034, 0, TAU); ctx.fill();
+      ring(sub, 0.084, z0); ctx.strokeStyle = 'rgba(' + CYAN + ',0.35)'; ctx.lineWidth = lw * 0.8; ctx.stroke();
+      if (hover || sub.held) {
+        ring(sub, 0.27, 0.01); ctx.setLineDash([s * 0.02, s * 0.026]);
+        ctx.strokeStyle = 'rgba(' + CYAN + ',' + (sub.held ? 0.95 : 0.6) + ')'; ctx.lineWidth = lw * 1.2; ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------ scopes */
+  const WINDOW = 0.085;                                     // seconds of real time across the screen, so pitch shows as spacing
+  function trace(c, v, x, y, w, h) {
+    const n = Math.max(48, Math.min(220, Math.round(w / 2)));
+    c.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const tt = (i / n - 0.5) * WINDOW;
+      let q = 0;
+      if (v.mo === 'shep') {
+        let tot = 0;
+        for (let k = 0; k < NK; k++) { q += v.kw[k] * Math.sin(TAU * v.kf[k] * tt); tot += v.kw[k]; }
+        q = q / Math.max(tot, 1e-6) * 1.35;
+      } else q = shape(v, TAU * v.hz * tt);
+      const yy = y - clamp(q * (0.06 + 0.94 * v.amp), -1.1, 1.1) * h * 0.38;
+      if (i) c.lineTo(x + i / n * w, yy); else c.moveTo(x, yy);
+    }
+  }
+  function strokeTrace(c, w) {
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(' + CYAN + ',0.14)'; c.lineWidth = w * 5; c.stroke();
+    c.strokeStyle = 'rgba(' + CYAN + ',0.4)'; c.lineWidth = w * 2.2; c.stroke();
+    c.strokeStyle = '#d8fbff'; c.lineWidth = w; c.stroke();
+  }
+  function graticule(c, x, y, w, h, a) {
+    c.beginPath();
+    for (let i = 1; i < 10; i++) { const gx = Math.round(x + w * i / 10) + 0.5; c.moveTo(gx, y); c.lineTo(gx, y + h); }
+    for (let i = 1; i < 4; i++) { const gy = Math.round(y + h * i / 4) + 0.5; c.moveTo(x, gy); c.lineTo(x + w, gy); }
+    c.strokeStyle = 'rgba(' + MAG + ',' + a + ')'; c.lineWidth = 1; c.stroke();
+  }
+  function drawHolo(sub) {
+    const o = sub.holo, x = o.x - o.w / 2, y = o.y - o.h / 2, v = voiceOf(sub);
+    ctx.globalCompositeOperation = 'lighter';
+    if (o.beam) {                                           // projector beam up from the cabinet
+      proj(sub, -0.065, BY, -0.28);
+      const bx = PX, by = PY, g = ctx.createLinearGradient(0, by, 0, y + o.h);
+      g.addColorStop(0, 'rgba(' + CYAN + ',0.34)'); g.addColorStop(1, 'rgba(' + CYAN + ',0.03)');
+      ctx.fillStyle = g; ctx.beginPath();
+      ctx.moveTo(bx - sub.s * 0.06, by); ctx.lineTo(bx + sub.s * 0.06, by); ctx.lineTo(o.x + o.w * 0.3, y + o.h); ctx.lineTo(o.x - o.w * 0.3, y + o.h);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(' + CYAN + ',0.06)'; ctx.fillRect(x, y, o.w, o.h);
+    graticule(ctx, x, y, o.w, o.h, 0.16);
+    ctx.strokeStyle = 'rgba(' + MAG + ',0.6)'; ctx.lineWidth = 1.4; ctx.strokeRect(x, y, o.w, o.h);
+    trace(ctx, v, x + 2, o.y, o.w - 4, o.h); strokeTrace(ctx, Math.max(1.1, sub.s * 0.006));
+    ctx.globalCompositeOperation = 'source-over';
+    const fs = Math.round(clamp(sub.s * 0.026, 10, 14));       // what this sub plays, and how
+    ctx.font = fs + "px 'Share Tech Mono', monospace"; ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left'; ctx.fillStyle = sub.own ? '#ffffff' : 'rgba(' + CYAN + ',0.9)';
+    ctx.fillText((sub.own ? sub.play : sub.kit).label.toUpperCase(), x, y - 7);
+    if (o.w > fs * 14) {
+      ctx.textAlign = 'right'; ctx.fillStyle = sub.own ? '#ffffff' : 'rgba(180,186,214,0.75)';
+      ctx.fillText(sub.own ? sub.v.hz.toFixed(1) + ' Hz' : 'HOLD TO PLAY', x + o.w, y - 7);
+    }
+  }
+  const sc = document.getElementById('scope'), sctx = sc.getContext('2d');
+  let SW = 0, SH = 0;
+  function scopeLayout() {
+    SW = sc.clientWidth; SH = sc.clientHeight;
+    sc.width = Math.max(1, Math.round(SW * dpr)); sc.height = Math.max(1, Math.round(SH * dpr));
+  }
+  function drawScope(v) {
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sctx.clearRect(0, 0, SW, SH);
+    graticule(sctx, 0, 0, SW, SH, 0.13);
+    trace(sctx, v, 0, SH / 2, SW, SH * 1.12); strokeTrace(sctx, 1.6);
+  }
+
+  /* ------------------------------------------------------------ floor ripples and dust */
+  function drawRipples(dt) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i]; r.t += dt;
+      if (r.t > 2.6) { ripples.splice(i, 1); continue; }
+      const s = r.sub.s, rad = s * (0.35 + r.t * 0.6), y = r.sub.y + s * 0.4, a = r.a * 0.34 * (1 - r.t / 2.6);
+      ctx.beginPath(); ctx.ellipse(r.sub.x, y, rad, rad * 0.17, 0, 0, TAU);
+      ctx.strokeStyle = 'rgba(' + (i % 2 ? CYAN : MAG) + ',' + a.toFixed(3) + ')'; ctx.lineWidth = 1 + s * 0.004; ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  /* the dive's own tones as lines of light: height is pitch, brightness is loudness */
+  function drawTones() {
+    if (dive.level < 0.01) return;
+    const x = dive.rt * SHEP_RATE, fr = x - Math.floor(x), gutter = box.l > 64;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.font = "11px 'Share Tech Mono', monospace"; ctx.textBaseline = 'alphabetic';
+    for (let k = 0; k < SHEP_K; k++) {
+      const oct = SHEP_LO + k + 1 - fr, u = (oct - SHEP_LO) / SHEP_K, y = H * (1 - u), a = dive.level * loud(oct);
+      if (a < 0.01) continue;
+      const rgb = Math.round(lerp(34, 255, u)) + ',' + Math.round(lerp(230, 43, u)) + ',' + Math.round(lerp(255, 214, u));
+      for (const l of [[26, 0.05], [10, 0.12], [2.5, 0.8]]) { ctx.fillStyle = 'rgba(' + rgb + ',' + (a * l[1]).toFixed(3) + ')'; ctx.fillRect(0, y - l[0] / 2, W, l[0]); }
+      if (!gutter) continue;
+      const f = 45 * Math.pow(2, oct), txt = (f < 100 ? f.toFixed(1) : f.toFixed(0)) + ' Hz';
+      ctx.fillStyle = 'rgba(255,255,255,' + (a * 0.85).toFixed(3) + ')';
+      ctx.textAlign = 'right'; ctx.fillText(txt, box.l - 4, y - 7);
+      ctx.textAlign = 'left'; ctx.fillText(txt, box.r + 4, y - 7);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  let dust = [];
+  function dustLayout() {
+    dust = Array.from({ length: Math.round(clamp(W * H / 9000, 36, 190)) }, () => ({
+      x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.5) * 7, vy: -2 - Math.random() * 5,
+      r: 0.5 + Math.random() * 1.2, a: 0.2 + Math.random() * 0.5,
+    }));
+  }
+  function drawDust(dt) {
+    ctx.fillStyle = '#ffc9f4';
+    const reach = clamp(S * 0.02, 7, 18);
+    const rush = RM ? 0 : dive.level * dive.level;           // in a dive, everything falls
+    for (const p of dust) {
+      const fall = rush * (260 + 620 * p.r), tail = fall * 0.07;
+      p.x += p.vx * dt; p.y += (p.vy + fall) * dt;
+      if (p.y < -8) { p.y = H + 8; p.x = Math.random() * W; }
+      else if (p.y > H + 8 + tail) { p.y = -8; p.x = Math.random() * W; }
+      if (p.x < -8) p.x = W + 8; else if (p.x > W + 8) p.x = -8;
+      if (p.x > box.l && p.x < box.r && p.y > box.t && p.y < box.b) continue;    // behind the card
+      let ox = 0, oy = 0;
+      for (const sub of subs) {                             // carried back and forth as each wave goes by
+        const dx = p.x - sub.x, dy = p.y - sub.y, d = Math.max(1, Math.hypot(dx, dy));
+        const q = sub.A[Math.min(DN - 1, (d / DSTEP) | 0)] * reach;
+        ox += dx / d * q; oy += dy / d * q;
+      }
+      ctx.globalAlpha = p.a;
+      if (tail > 3) ctx.fillRect(p.x + ox - p.r * 0.6, p.y + oy - tail, p.r * 1.2, tail);
+      ctx.beginPath(); ctx.arc(p.x + ox, p.y + oy, p.r, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ------------------------------------------------------------ card readout */
+  const $ = id => document.getElementById(id);
+  const elMo = $('mo'), elHz = $('hz'), elNote = $('note'), elFt = $('ft'), elScrew = $('screw'), elRat = $('rat');
+  const cells = Array.from({ length: 16 }, () => $('steps').appendChild(document.createElement('i')));
+  const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  let lastText = 0, lastBar = '', lastCell = -1, buzz = 0, turn = 0, ratHold = 0;
+  function noteName(f) {
+    const n = Math.round(69 + 12 * Math.log2(Math.max(f, 1) / 440));
+    return NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+  }
+  function readout(dt, now) {
+    const you = lastPlayed && lastPlayed.own ? lastPlayed : subs.find(q => q.own), v = you ? you.v : band;
+    drawScope(v);
+    if (now - lastText > 90) {
+      lastText = now;
+      elMo.textContent = v.name;
+      elHz.textContent = v.hz.toFixed(1);
+      elNote.textContent = noteName(v.hz);
+      elFt.textContent = Math.round(1125 / Math.max(v.hz, 1));    // speed of sound, ft/s
+    }
+    const prog = PROGRAM[seq.p], bar = Math.max(0, Math.floor(seq.step / 16)), key = seq.p + ':' + bar;
+    if (key !== lastBar) {
+      lastBar = key;
+      cells.forEach((c, i) => {
+        const st = bar * 16 + i;
+        const bass = prog.hits ? prog.hits.some(h => h[0] === st) : true;
+        c.className = bass ? 'b' : prog.beat && (i % 8 === 4 || i % 4 === 2) ? 'c' : '';
+      });
+      lastCell = -1;
+    }
+    const cell = ((seq.step % 16) + 16) % 16;
+    if (cell !== lastCell) { if (lastCell >= 0) cells[lastCell].classList.remove('on'); cells[cell].classList.add('on'); lastCell = cell; }
+
+    // the loose screw
+    const r = Math.max(resonance(band), subs[0].own ? resonance(subs[0].v) : 0, subs[1].own ? resonance(subs[1].v) : 0);
+    buzz += (r - buzz) * Math.min(1, dt * 12);
+    if (buzz > 0.45) ratHold = 0.7;
+    ratHold -= dt;
+    elRat.classList.toggle('on', ratHold > 0);
+    if (RM) return;                                         // reduced motion: the label alone says it
+    turn -= buzz * buzz * dt * 260;
+    const j = buzz > 0.12 ? buzz * 1.9 : 0;
+    elScrew.style.transform = 'translate(' + ((Math.random() - 0.5) * 2 * j).toFixed(2) + 'px,' + ((Math.random() - 0.5) * 2 * j).toFixed(2) + 'px) rotate(' + (turn - 12).toFixed(1) + 'deg)';
+  }
+
+  /* ------------------------------------------------------------ sound */
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ac = null, bus = null, curve = null;
+  function audio() {                                        // made on the first press: browsers only allow sound after one
+    if (!AC) return false;
+    if (!ac) {
+      try { ac = new AC(); } catch (e) { ac = null; return false; }
+      bus = ac.createBiquadFilter();                        // subsonic filter: full-level infrasound only wastes cone travel
+      bus.type = 'highpass'; bus.frequency.value = 26; bus.Q.value = 0.7;
+      const limit = ac.createDynamicsCompressor(), out = ac.createGain();
+      limit.threshold.value = -12; limit.knee.value = 6; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.18;
+      out.gain.value = 0.8;
+      bus.connect(limit); limit.connect(out); out.connect(ac.destination);
+      // warm, slightly lopsided saturation: its harmonics are what laptops and phones can actually play
+      curve = new Float32Array(1025);
+      for (let i = 0; i < 1025; i++) curve[i] = Math.tanh((i / 512 - 1) * 4 + 0.35) - Math.tanh(0.35);   // silence in, silence out
+    }
+    wake();
+    return true;
+  }
+  function wake() { if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); }
+  function cut(who) {                                       // one note each: fade the old one out fast, no click
+    if (!who.snd) return;
+    const o = who.snd, t = ac.currentTime;
+    o.env.gain.cancelScheduledValues(t); o.env.gain.setTargetAtTime(0, t, 0.008); o.srcs.forEach(q => q.stop(t + 0.08));
+  }
+  function noteOn(sub) {
+    if (!audio()) return;
+    cut(sub);
+    const kit = sub.kit, t0 = ac.currentTime + 0.005, env = ac.createGain(), tuned = [], srcs = [];
+    const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const osc = (type, ratio, to) => {                      // a tuned oscillator that falls onto its note
+      const o = ac.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(kit.base * ratio, t0);
+      o.detune.setValueAtTime(1200 * kit.oct, t0); o.detune.setTargetAtTime(0, t0, kit.tau);
+      o.connect(to); o.start(t0); tuned.push({ o: o, ratio: ratio }); srcs.push(o);
+    };
+    const drive = to => { const w = ac.createWaveShaper(); w.curve = curve; w.oversample = '2x'; w.connect(to); return w; };
+    env.gain.value = 0;                                     // shut from the very first sample: a scheduled 0 alone leaves it open until t0, which clicks
+    env.gain.setValueAtTime(0, t0); env.gain.linearRampToValueAtTime(1, t0 + 0.006); env.connect(bus);
+    if (kit === KIT.drop) {                                 // 808: one sine into the drive, hardest on the attack
+      const pre = gain(0, drive(gain(0.85, env)));
+      pre.gain.setValueAtTime(0, t0); pre.gain.linearRampToValueAtTime(0.95, t0 + 0.008); pre.gain.setTargetAtTime(0.5, t0 + 0.03, 0.3);
+      osc('sine', 1, pre);
+    } else {                                                // wobble: two detuned saws through a swept 24 dB filter, over a clean sine
+      const f2 = ac.createBiquadFilter(), f1 = ac.createBiquadFilter(), lfo = ac.createOscillator(), depth = ac.createGain();
+      for (const f of [f1, f2]) { f.type = 'lowpass'; f.frequency.value = 330; depth.connect(f.detune); }
+      f1.Q.value = 9; f2.Q.value = 1;
+      f1.connect(f2); f2.connect(drive(gain(0.5, env)));
+      lfo.frequency.value = WOB; depth.gain.value = 2100; lfo.connect(depth); lfo.start(t0); srcs.push(lfo);
+      const mix = gain(0.2, f1);
+      osc('sawtooth', 0.997, mix); osc('sawtooth', 1.004, mix);
+      osc('sine', 1, gain(0.4, env));
+    }
+    sub.snd = { env: env, t0: t0, tuned: tuned, srcs: srcs, off: false };
+  }
+  function noteBend(sub) {
+    if (!sub.snd || sub.snd.off) return;
+    for (const q of sub.snd.tuned) q.o.frequency.setTargetAtTime(sub.kit.base * q.ratio * Math.pow(2, sub.bend), ac.currentTime, 0.02);
+  }
+  function noteOff(sub) {
+    const n = sub.snd;
+    if (!n || n.off) return;
+    n.off = true;
+    const t = Math.max(ac.currentTime, n.t0 + MIN_HOLD);
+    n.env.gain.setTargetAtTime(0, t, 0.38);                 // the same tail as the cone
+    n.srcs.forEach(q => q.stop(t + 3));
+    n.srcs[0].onended = () => { n.env.disconnect(); if (sub.snd === n) sub.snd = null; };
+  }
+
+  /* The Shepard dive is one loop, exactly one octave of fall long. At its end every tone has reached the pitch, the
+     loudness and (by choosing the starting phases from the top down) the phase its lower neighbor started with, so
+     the loop has no seam and the dive never lands. Rendered a tone at a time while the page idles.
+     Two layers, a saw for the growl and a sine for the weight, because pure tones stacked in octaves sound like an
+     organ. No detuning: the tones are exact octaves, so nothing beats and the growl holds still. */
+  const SHEP_K = 5, SHEP_LO = -2.5;                         // tones, and the lowest one in octaves from 45 Hz: 8 to 255 Hz, loudest at 45
+  const loud = oct => { const q = Math.sin(Math.PI * clamp((oct - SHEP_LO) / SHEP_K, 0, 1)); return q * q; };   // silent at both ends
+  const shep = { saw: new Float32Array(SHEP_N), sub: new Float32Array(SHEP_N), k: SHEP_K - 1, ph: 0, buf: null };
+  function shepTone() {
+    const k = shep.k--, top = 45 * Math.pow(2, SHEP_LO + k + 1), turn = top / (SHEP_RATE * Math.LN2), step = Math.pow(2, -1 / SHEP_N);
+    const at = i => loud(SHEP_LO + k + 1 - i / SHEP_N);
+    let q = 1, w = 0, dw = 0;
+    for (let i = 0; i < SHEP_N; i++, q *= step, w += dw) {
+      if (i % 64 === 0) { w = at(i); dw = (at(i + 64) - w) / 64; }   // loudness, in straight lines between points
+      const c = shep.ph + turn * (1 - q), x = c - Math.floor(c), d = top * q / 48000;   // cycles so far, place in this one, cycles per sample
+      let y = 1 - 2 * x;                                    // falling saw, so its fundamental is in step with the sine
+      if (x < d) { const u = x / d; y += u + u - u * u - 1; }          // round off the jump (polyBLEP), so it does not alias
+      else if (x > 1 - d) { const u = (x - 1) / d; y += u * u + u + u + 1; }
+      shep.saw[i] += w * y;
+      shep.sub[i] += w * Math.sin(TAU * x);
+    }
+    shep.ph = (shep.ph + turn * 0.5) % 1;                   // where this tone ends is where the next one down begins
+  }
+  function shepBuffer() {
+    if (shep.buf) return shep.buf;
+    while (shep.k >= 0) shepTone();
+    shep.buf = ac.createBuffer(2, SHEP_N, 48000);           // channel 0 the saws, channel 1 the sub
+    [shep.saw, shep.sub].forEach((a, c) => {
+      let pk = 1e-6;
+      for (const q of a) pk = Math.max(pk, Math.abs(q));
+      const d = shep.buf.getChannelData(c);
+      for (let i = 0; i < SHEP_N; i++) d[i] = a[i] / pk;
+    });
+    return shep.buf;
+  }
+  function shepIdle() { if (AC && shep.k >= 0) { shepTone(); setTimeout(shepIdle, 80); } }
+  function diveSound() {
+    if (!audio()) return;
+    cut(dive);
+    const src = ac.createBufferSource(), env = ac.createGain();
+    src.buffer = shepBuffer(); src.loop = true;
+    const t0 = ac.currentTime + 0.005;
+    env.gain.value = 0; env.gain.setValueAtTime(0, t0); env.gain.linearRampToValueAtTime(1, t0 + 0.05);
+    // the right sub's recipe with the filter parked: saws through a dark 24 dB low-pass into the drive, over the clean sub
+    const split = ac.createChannelSplitter(2), f1 = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(), f3 = ac.createBiquadFilter();
+    const w = ac.createWaveShaper(), growl = ac.createGain(), low = ac.createGain();
+    for (const f of [f1, f2, f3]) f.type = 'lowpass';
+    f1.frequency.value = f2.frequency.value = 300; f1.Q.value = 7; f2.Q.value = 0;
+    f3.frequency.value = 1600; f3.Q.value = 0;               // keeps the drive's fizz down
+    w.curve = curve; w.oversample = '2x'; growl.gain.value = 0.5; low.gain.value = 0.42;
+    src.connect(split);
+    split.connect(f1, 0); f1.connect(f2); f2.connect(w); w.connect(f3); f3.connect(growl); growl.connect(env);
+    split.connect(low, 1); low.connect(env);
+    env.connect(bus); src.start(t0);
+    dive.snd = { env: env, t0: t0, tuned: [], srcs: [src], off: false };
+  }
+
+  /* ------------------------------------------------------------ play a sub: press, hold, drag to bend */
+  const grabs = new Map();                                  // pointer id -> { sub, y }, so two fingers can play both
+  let hover = null, lastPlayed = null;
+  function hit(x, y) {
+    for (const sub of subs) if (Math.abs(x - sub.x) < sub.s * 0.5 + 6 && Math.abs(y - sub.y) < sub.s * 0.38 + 6) return sub;
+    return null;
+  }
+  function takeOver(sub, kit) {                             // the visitor has this sub now, not the band
+    const v = sub.v;
+    if (!sub.own) { v.ph = 0; v.amp = 0; }
+    if (kit === KIT.dive) startNote(v, kit.you, 'shep', 1, F1);
+    else { v.name = kit.you; v.mo = 'drop'; v.hz = kit.base * Math.pow(2, kit.oct); v.h2 = 0.12; v.h3 = 0.1; }
+    sub.play = kit; sub.bend = 0; sub.rt = 0;
+    sub.own = false; hitFloor(subs.indexOf(sub), 1.6);
+    sub.own = sub.held = true; lastPlayed = sub;
+  }
+  cvs.addEventListener('pointerdown', e => {
+    const sub = e.button ? null : hit(e.clientX, e.clientY);
+    if (!sub || (sub.held && sub.play !== KIT.dive)) return;   // a second finger can take a sub out of the dive
+    e.preventDefault();
+    takeOver(sub, sub.kit);
+    grabs.set(e.pointerId, { sub: sub, y: e.clientY });
+    cvs.style.cursor = 'grabbing';
+    noteOn(sub);
+  });
+  // window, not the canvas: pointer capture can drop on a re-render in real browsers
+  window.addEventListener('pointermove', e => {
+    const g = grabs.get(e.pointerId);
+    if (g && g.sub) {
+      g.sub.bend = clamp((g.y - e.clientY) / clamp(H * 0.16, 60, 150), -2.1, 2);   // up is higher; the 808 reaches about 10 Hz
+      noteBend(g.sub);
+    } else if (!grabs.size) {
+      hover = e.target === cvs && e.pointerType !== 'touch' ? hit(e.clientX, e.clientY) : null;
+      cvs.style.cursor = hover ? 'grab' : 'default';
+    }
+  });
+  function release(id) {
+    const g = grabs.get(id);
+    if (!g) return;
+    grabs.delete(id);
+    if (g.sub) { g.sub.held = false; noteOff(g.sub); }
+    else {
+      dive.held = false; dive.el.classList.remove('on'); noteOff(dive);
+      for (const sub of subs) if (sub.play === KIT.dive) sub.held = false;
+    }
+    if (!grabs.size) cvs.style.cursor = 'default';
+  }
+  const releaseAll = () => { for (const id of [...grabs.keys()]) release(id); };
+  // the dive: held on the words, by pointer or by keyboard
+  function diveOn(id) {
+    if (dive.held) return;
+    dive.held = true; dive.rt = 0; dive.el.classList.add('on');
+    for (const sub of subs) if (!sub.held) takeOver(sub, KIT.dive);
+    grabs.set(id, { sub: null });
+    diveSound();
+  }
+  dive.el.addEventListener('pointerdown', e => { if (!e.button) diveOn(e.pointerId); });
+  dive.el.addEventListener('keydown', e => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault(); if (!e.repeat) diveOn('key');
+  });
+  dive.el.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') release('key'); });
+  dive.el.addEventListener('blur', () => release('key'));
+  dive.el.addEventListener('contextmenu', e => { if (dive.held) e.preventDefault(); });
+  // touch screens only unlock sound when the first finger lifts, so wake it again here: the note is still queued
+  window.addEventListener('pointerup', e => { release(e.pointerId); wake(); });
+  window.addEventListener('pointercancel', e => release(e.pointerId));
+  window.addEventListener('blur', releaseAll);
+  cvs.addEventListener('contextmenu', e => { if (grabs.size) e.preventDefault(); });   // a long press is a long note
+
+  /* ------------------------------------------------------------ frame loop */
+  let last = -1, raf = 0, simAcc = 0;
+  function frame(now) {
+    if (last < 0) last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)) * TIME_SCALE; last = now;   // first rAF stamp can predate init
+    simAcc += dt;
+    while (simAcc >= 1 / RATE) { simAcc -= 1 / RATE; simStep(1 / RATE); }
+    rowT += dt;
+    if (rowT >= 0.11) { rowT %= 0.11; pushRow(); }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.drawImage(bg, 0, 0, W, H);
+    if (floorMode) {
+      drawRange(); drawTube();
+      flip = true; ctx.globalAlpha = 0.2; for (const sub of subs) drawSub(sub, false); ctx.globalAlpha = 1; flip = false;
+      drawRipples(dt);
+    }
+    drawHaze();
+    drawTones();
+    for (const sub of subs) { drawHolo(sub); drawSub(sub, sub === hover); }   // the beam rises from behind the front edge
+    drawDust(dt);
+    readout(dt, now);
+    raf = requestAnimationFrame(frame);
+  }
+
+  layout();
+  for (let i = 0; i < 3.2 * RATE; i++) simStep(1 / RATE);    // start mid-song, with the air already moving
+  for (let i = 0; i <= ROWS; i++) pushRow();
+  ripples.length = 0;
+  setTimeout(shepIdle, 900);
+  window.addEventListener('resize', layout);
+  // the web fonts change the card's height once they arrive; lay out again
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  raf = requestAnimationFrame(frame);
+  window.addEventListener('pagehide', () => {
+    cancelAnimationFrame(raf); releaseAll();
+    if (ac) { ac.close().catch(() => {}); ac = null; subs.forEach(q => { q.snd = null; }); dive.snd = null; }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { cancelAnimationFrame(raf); releaseAll(); }
+    else { last = -1; raf = requestAnimationFrame(frame); }
+  });
+})();
+</script>
+</body>
+</html>
